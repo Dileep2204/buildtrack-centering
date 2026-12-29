@@ -120,15 +120,15 @@
                 </div>
                 <div id="authBusinessContainer" class="hidden">
                     <label class="block text-xs font-semibold text-slate-600 mb-1">Centering Contracting Name</label>
-                    <input type="text" id="authBusinessName" class="w-full border border-slate-300 rounded-lg px-3 py-2.5 text-sm focus:ring-2 focus:ring-amber-500 outline-none" placeholder="e.g. Sri Sai Centering Works">
+                    <input type="text" id="authBusinessName" autocomplete="off" class="w-full border border-slate-300 rounded-lg px-3 py-2.5 text-sm focus:ring-2 focus:ring-amber-500 outline-none" placeholder="e.g. Sri Sai Centering Works">
                 </div>
                 <div>
                     <label class="block text-xs font-semibold text-slate-600 mb-1">Email Address</label>
-                    <input type="email" id="authEmail" class="w-full border border-slate-300 rounded-lg px-3 py-2.5 text-sm focus:ring-2 focus:ring-amber-500 outline-none" placeholder="contractor@example.com">
+                    <input type="email" id="authEmail" name="bt_email_field" autocomplete="off" class="w-full border border-slate-300 rounded-lg px-3 py-2.5 text-sm focus:ring-2 focus:ring-amber-500 outline-none" placeholder="contractor@example.com">
                 </div>
                 <div>
                     <label class="block text-xs font-semibold text-slate-600 mb-1">Password</label>
-                    <input type="password" id="authPassword" class="w-full border border-slate-300 rounded-lg px-3 py-2.5 text-sm focus:ring-2 focus:ring-amber-500 outline-none" placeholder="••••••••">
+                    <input type="password" id="authPassword" name="bt_password_field" autocomplete="new-password" class="w-full border border-slate-300 rounded-lg px-3 py-2.5 text-sm focus:ring-2 focus:ring-amber-500 outline-none" placeholder="••••••••">
                 </div>
                 <div id="authMfaContainer" class="hidden">
                     <label class="block text-xs font-semibold text-amber-700 mb-1">
@@ -491,6 +491,14 @@
         };
 
         // --- Auth UI Handlers ---
+        function clearAuthFields() {
+            const ids = ['authName', 'authBusinessName', 'authEmail', 'authPassword', 'authMfaCode'];
+            ids.forEach(id => {
+                const el = document.getElementById(id);
+                if (el) el.value = '';
+            });
+        }
+
         window.switchAuthTab = function(mode) {
             authMode = mode;
             const tabLogin = document.getElementById('tabLogin');
@@ -501,6 +509,7 @@
             const mfaContainer = document.getElementById('authMfaContainer');
             if (mfaContainer) mfaContainer.classList.add('hidden');
             document.getElementById('authError').classList.add('hidden');
+            clearAuthFields();
             if (mode === 'login') {
                 tabLogin.className = 'flex-1 pb-2.5 text-sm font-bold text-amber-600 border-b-2 border-amber-500';
                 tabSignup.className = 'flex-1 pb-2.5 text-sm font-semibold text-slate-400';
@@ -657,6 +666,9 @@
         }
 
         // --- Initialization ---
+        clearAuthFields();
+        setTimeout(clearAuthFields, 150); // Override aggressive browser autofill on refresh
+
         if (currentUser && authToken) {
             document.getElementById('authScreen').classList.add('hidden');
             const badge = currentUser.email ? `Contractor: ${currentUser.name || currentUser.email}` : 'BuildTrack Centering';
