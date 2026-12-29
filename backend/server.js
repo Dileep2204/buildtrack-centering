@@ -19,6 +19,20 @@ const ddb = DynamoDBDocumentClient.from(new DynamoDBClient({ region: "ap-south-1
 const TABLE_NAME = SECRETS.DB_TABLE_NAME || "BuildTrackContractorData";
 const JWT_SECRET = SECRETS.JWT_SECRET || "buildtrack-default-secret-change-me";
 
+// Verify JWT token so contractors can ONLY access their own data
+function verifyAuth(req, res, next) {
+  const authHeader = req.headers.authorization || "";
+  const token = authHeader.startsWith("Bearer ") ? authHeader.slice(7) : null;
+  if (!token) return res.status(401).json({ error: "Unauthorized: Missing token" });
+  try {
+    const decoded = jwt.verify(token, JWT_SECRET);
+    req.contractorId = decoded.id;
+    next();
+  } catch (err) {
+    return res.status(401).json({ error: "Unauthorized: Invalid or expired token" });
+  }
+}
+
 // Health check
 app.get("/api/health", (req, res) => res.json({ status: "secure-ok" }));
 
@@ -99,10 +113,10 @@ app.post("/api/auth/login", async (req, res) => {
 });
 
 // --- Load all contractor data ---
-app.get("/api/state", async (req, res) => {
+// --- Load all contractor data (strictly isolated per JWT user) ---
+app.get("/api/state", verifyAuth, async (req, res) => {
   try {
-    const contractorId = req.headers["x-contractor-id"];
-    if (!contractorId) return res.status(401).json({ error: "Unauthorized" });
+    const contractorId = req.contractorId;
 
     const out = await ddb.send(new QueryCommand({
       TableName: TABLE_NAME,
@@ -134,10 +148,10 @@ app.get("/api/state", async (req, res) => {
 });
 
 // --- Save contractor data ---
-app.put("/api/state", async (req, res) => {
+// --- Save contractor data (strictly isolated per JWT user) ---
+app.put("/api/state", verifyAuth, async (req, res) => {
   try {
-    const contractorId = req.headers["x-contractor-id"];
-    if (!contractorId) return res.status(401).json({ error: "Unauthorized" });
+    const contractorId = req.contractorId;
 
     const { settings, workers, dayLocks, weekId, weekAttendance } = req.body;
     const now = new Date().toISOString();
