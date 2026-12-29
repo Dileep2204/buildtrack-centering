@@ -418,6 +418,26 @@
         </div>
     </div>
 
+    <!-- Recheck / Confirmation Modal (for Add & Delete Worker) -->
+    <div id="confirmModal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 hidden items-center justify-center p-4">
+        <div class="bg-white rounded-2xl shadow-2xl max-w-sm w-full p-6">
+            <div class="flex items-start gap-3 mb-4">
+                <div id="confirmIconWrap" class="bg-amber-100 text-amber-600 p-2.5 rounded-xl shrink-0">
+                    <i id="confirmIcon" class="fa-solid fa-triangle-exclamation text-lg"></i>
+                </div>
+                <div>
+                    <h3 id="confirmTitle" class="text-base font-bold text-slate-900">Please Recheck</h3>
+                    <p id="confirmMessage" class="text-xs text-slate-600 mt-1 leading-relaxed">Are you sure you want to continue?</p>
+                </div>
+            </div>
+            <div id="confirmDetails" class="bg-slate-50 border border-slate-200 rounded-xl p-3 text-xs text-slate-700 space-y-1 mb-5 hidden"></div>
+            <div class="flex justify-end gap-2">
+                <button onclick="closeConfirmModal()" class="px-4 py-2 rounded-lg text-xs font-semibold text-slate-600 hover:bg-slate-100 transition">Go Back</button>
+                <button id="confirmOkBtn" class="px-4 py-2 rounded-lg text-xs font-bold bg-slate-900 hover:bg-slate-800 text-white transition">Confirm</button>
+            </div>
+        </div>
+    </div>
+
     <!-- Toast Notification -->
     <div id="toast" class="fixed bottom-5 right-5 bg-slate-900 text-white px-4 py-3 rounded-xl shadow-xl text-sm font-medium flex items-center gap-2 transition-all duration-300 translate-y-20 opacity-0 z-50">
         <i class="fa-solid fa-circle-check text-emerald-400"></i>
@@ -682,6 +702,10 @@
         };
 
         window.markAllPresentToday = function() {
+            if (state.workers.length === 0) {
+                showToast('Please add your employees and mark present');
+                return;
+            }
             const wid = getWeekId();
             ensureWeekData();
             const today = new Date().getDay();
@@ -903,25 +927,103 @@
         window.addWorker = function() {
             const name = document.getElementById('newWorkerName').value.trim();
             if (!name) { showToast('Please enter worker name'); return; }
-            const newId = state.workers.length ? Math.max(...state.workers.map(w => w.id)) + 1 : 1;
-            state.workers.push({
-                id: newId,
-                name: name,
-                role: document.getElementById('newWorkerRole').value,
-                phone: document.getElementById('newWorkerPhone').value.trim(),
-                rate: parseFloat(document.getElementById('newWorkerRate').value) || state.settings.defaultRate
+            const role = document.getElementById('newWorkerRole').value;
+            const phone = document.getElementById('newWorkerPhone').value.trim();
+            const rate = parseFloat(document.getElementById('newWorkerRate').value) || state.settings.defaultRate;
+
+            openConfirmModal({
+                title: 'Recheck Worker Details',
+                message: 'Please verify the details below before adding this employee to your crew.',
+                detailsHtml: `
+                    <div><strong>Name:</strong> ${name}</div>
+                    <div><strong>Role:</strong> ${role}</div>
+                    <div><strong>WhatsApp:</strong> ${phone || 'Not provided'}</div>
+                    <div><strong>Rate:</strong> ₹${rate} / unit</div>
+                `,
+                confirmText: 'Yes, Add Worker',
+                variant: 'add',
+                onConfirm: () => {
+                    const newId = state.workers.length ? Math.max(...state.workers.map(w => w.id)) + 1 : 1;
+                    state.workers.push({ id: newId, name, role, phone, rate });
+                    saveData();
+                    closeWorkerModal();
+                    renderAll();
+                    showToast(`${name} added to crew`);
+                }
             });
-            saveData();
-            closeWorkerModal();
-            renderAll();
-            showToast(`${name} added to crew`);
         };
 
         window.deleteWorker = function(id) {
-            state.workers = state.workers.filter(w => w.id !== id);
-            saveData();
-            renderAll();
-            showToast('Worker removed');
+            const worker = state.workers.find(w => w.id === id);
+            if (!worker) return;
+
+            openConfirmModal({
+                title: 'Recheck Before Deleting',
+                message: 'Are you sure you want to remove this employee? Please recheck before confirming.',
+                detailsHtml: `
+                    <div><strong>Name:</strong> ${worker.name}</div>
+                    <div><strong>Role:</strong> ${worker.role}</div>
+                    <div><strong>Rate:</strong> ₹${worker.rate} / unit</div>
+                `,
+                confirmText: 'Yes, Delete',
+                variant: 'delete',
+                onConfirm: () => {
+                    state.workers = state.workers.filter(w => w.id !== id);
+                    saveData();
+                    renderAll();
+                    showToast(`${worker.name} removed`);
+                }
+            });
+        };
+
+        // --- Reusable Recheck Modal Helpers ---
+        let pendingConfirmAction = null;
+
+        function openConfirmModal({ title, message, detailsHtml, confirmText, variant, onConfirm }) {
+            document.getElementById('confirmTitle').textContent = title;
+            document.getElementById('confirmMessage').textContent = message;
+
+            const detailsEl = document.getElementById('confirmDetails');
+            if (detailsHtml) {
+                detailsEl.innerHTML = detailsHtml;
+                detailsEl.classList.remove('hidden');
+            } else {
+                detailsEl.classList.add('hidden');
+            }
+
+            const iconWrap = document.getElementById('confirmIconWrap');
+            const icon = document.getElementById('confirmIcon');
+            const okBtn = document.getElementById('confirmOkBtn');
+
+            if (variant === 'delete') {
+                iconWrap.className = 'bg-rose-100 text-rose-600 p-2.5 rounded-xl shrink-0';
+                icon.className = 'fa-solid fa-trash-can text-lg';
+                okBtn.className = 'px-4 py-2 rounded-lg text-xs font-bold bg-rose-600 hover:bg-rose-500 text-white transition';
+            } else {
+                iconWrap.className = 'bg-amber-100 text-amber-600 p-2.5 rounded-xl shrink-0';
+                icon.className = 'fa-solid fa-user-check text-lg';
+                okBtn.className = 'px-4 py-2 rounded-lg text-xs font-bold bg-emerald-600 hover:bg-emerald-500 text-white transition';
+            }
+
+            okBtn.textContent = confirmText || 'Confirm';
+            pendingConfirmAction = onConfirm;
+
+            okBtn.onclick = () => {
+                const action = pendingConfirmAction;
+                closeConfirmModal();
+                if (typeof action === 'function') action();
+            };
+
+            const modal = document.getElementById('confirmModal');
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+        }
+
+        window.closeConfirmModal = function() {
+            const modal = document.getElementById('confirmModal');
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+            pendingConfirmAction = null;
         };
 
         function showToast(msg) {
