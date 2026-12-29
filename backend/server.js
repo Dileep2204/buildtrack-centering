@@ -2,6 +2,8 @@ import express from "express";
 import cors from "cors";
 import bcrypt from "bcryptjs";
 import jwt from "jsonwebtoken";
+import { authenticator } from "otplib";
+import QRCode from "qrcode";
 import { SecretsManagerClient, GetSecretValueCommand } from "@aws-sdk/client-secrets-manager";
 import { DynamoDBClient } from "@aws-sdk/client-dynamodb";
 import { DynamoDBDocumentClient, GetCommand, PutCommand, QueryCommand } from "@aws-sdk/lib-dynamodb";
@@ -121,17 +123,114 @@ app.post("/api/auth/login", async (req, res) => {
       return res.status(401).json({ error: "Invalid email or password." });
     }
 
+    // Check if MFA (Authenticator App) is enabled for this contractor
+    if (account.mfaEnabled && account.mfaSecret) {
+      const mfaCode = (req.body.mfaCode || "").toString().trim();
+      if (!mfaCode) {
+        return res.status(200).json({ mfaRequired: true, email: account.email });
+      }
+      const isValidCode = authenticator.verify({ token: mfaCode, secret: account.mfaSecret });
+      if (!isValidCode) {
+        return res.status(401).json({ error: "Invalid 6-digit Authenticator code.", mfaRequired: true });
+      }
+    }
+
     const user = {
       id: contractorId,
       name: account.name,
       businessName: account.businessName || `${account.name} Centering Works`,
-      email: account.email
+      email: account.email,
+      mfaEnabled: !!account.mfaEnabled
     };
     const token = jwt.sign(user, JWT_SECRET, { expiresIn: "30d" });
     res.json({ token, user });
   } catch (err) {
     console.error("Login error:", err);
     res.status(500).json({ error: "Login failed on server." });
+  }
+});
+
+// --- MFA Setup: Generate QR Code & Secret (Free TOTP) ---
+app.post("/api/auth/mfa/setup", verifyAuth, async (req, res) => {
+  try {
+    const out = await ddb.send(new GetCommand({
+      TableName: TABLE_NAME,
+      Key: { contractorId: req.contractorId, recordKey: "AUTH" }
+    }));
+    const account = out.Item;
+    if (!account) return res.status(404).json({ error: "Account not found." });
+
+    const secret = authenticator.generateSecret();
+    const otpauthUrl = authenticator.keyuri(account.email, "BuildTrack Centering", secret);
+    const qrDataUrl = await QRCode.toDataURL(otpauthUrl);
+
+    // Save pending secret until user verifies with a 6-digit code
+    await ddb.send(new PutCommand({
+      TableName: TABLE_NAME,
+      Item: { ...account, pendingMfaSecret: secret }
+    }));
+
+    res.json({ qrDataUrl, secret });
+  } catch (err) {
+    console.error("MFA setup error:", err);
+    res.status(500).json({ error: "Failed to generate MFA QR code." });
+  }
+});
+
+// --- MFA Verify & Enable ---
+app.post("/api/auth/mfa/enable", verifyAuth, async (req, res) => {
+  try {
+    const code = (req.body.code || "").toString().trim();
+    if (!code) return res.status(400).json({ error: "Enter the 6-digit code from your app." });
+
+    const out = await ddb.send(new GetCommand({
+      TableName: TABLE_NAME,
+      Key: { contractorId: req.contractorId, recordKey: "AUTH" }
+    }));
+    const account = out.Item;
+    if (!account || !account.pendingMfaSecret) {
+      return res.status(400).json({ error: "No MFA setup in progress. Click Setup MFA first." });
+    }
+
+    const isValid = authenticator.verify({ token: code, secret: account.pendingMfaSecret });
+    if (!isValid) return res.status(401).json({ error: "Incorrect 6-digit code. Try again." });
+
+    await ddb.send(new PutCommand({
+      TableName: TABLE_NAME,
+      Item: {
+        ...account,
+        mfaEnabled: true,
+        mfaSecret: account.pendingMfaSecret,
+        pendingMfaSecret: undefined
+      }
+    }));
+
+    res.json({ ok: true, mfaEnabled: true });
+  } catch (err) {
+    console.error("MFA enable error:", err);
+    res.status(500).json({ error: "Failed to enable MFA." });
+  }
+});
+
+// --- MFA Disable ---
+app.post("/api/auth/mfa/disable", verifyAuth, async (req, res) => {
+  try {
+    const out = await ddb.send(new GetCommand({
+      TableName: TABLE_NAME,
+      Key: { contractorId: req.contractorId, recordKey: "AUTH" }
+    }));
+    const account = out.Item;
+    if (!account) return res.status(404).json({ error: "Account not found." });
+
+    await ddb.send(new PutCommand({
+      TableName: TABLE_NAME,
+      Item: { ...account, mfaEnabled: false, mfaSecret: undefined, pendingMfaSecret: undefined }
+    }));
+
+    res.json({ ok: true, mfaEnabled: false });
+  } catch (err) {
+    console.error("MFA disable error:", err);
+    res.status(500).json({ error: "Failed to disable MFA." });
   }
 });
 
