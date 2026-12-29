@@ -1,0 +1,1105 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>BuildTrack Centering - Attendance & Payroll</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Font Awesome Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+    <!-- Google Fonts: Inter -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <!-- SheetJS for real Excel (.xlsx) Export -->
+    <script src="https://cdn.sheetjs.com/xlsx-0.20.1/package/dist/xlsx.full.min.js"></script>
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f3f4f6;
+        }
+        /* Custom scrollbar for table */
+        .table-container::-webkit-scrollbar {
+            height: 8px;
+        }
+        .table-container::-webkit-scrollbar-track {
+            background: #f1f5f9;
+            border-radius: 4px;
+        }
+        .table-container::-webkit-scrollbar-thumb {
+            background: #cbd5e1;
+            border-radius: 4px;
+        }
+        .table-container::-webkit-scrollbar-thumb:hover {
+            background: #94a3b8;
+        }
+        .att-btn:active {
+            transform: scale(0.95);
+        }
+        /* Clean Print Styles for A4 Landscape */
+        @media print {
+            @page { size: landscape; margin: 10mm; }
+            body { background: white !important; }
+            header, .no-print, section.relative, #gallerySection, footer, #authScreen {
+                display: none !important;
+            }
+            main { padding: 0 !important; max-width: 100% !important; }
+            .table-container { overflow: visible !important; }
+            table { min-width: 100% !important; font-size: 11px !important; }
+            input.day-input {
+                border: none !important;
+                background: transparent !important;
+                box-shadow: none !important;
+                font-weight: 700 !important;
+            }
+            .print-header { display: block !important; }
+        }
+        .print-header { display: none; }
+        /* Login Background Ken Burns Animation */
+        @keyframes kenBurns {
+            0% {
+                transform: scale(1) translate(0, 0);
+            }
+            50% {
+                transform: scale(1.12) translate(-1.5%, -1%);
+            }
+            100% {
+                transform: scale(1) translate(0, 0);
+            }
+        }
+        .login-bg-animate {
+            animation: kenBurns 22s ease-in-out infinite;
+        }
+        @keyframes fadeUpIn {
+            from {
+                opacity: 0;
+                transform: translateY(18px) scale(0.98);
+            }
+            to {
+                opacity: 1;
+                transform: translateY(0) scale(1);
+            }
+        }
+        .login-card-animate {
+            animation: fadeUpIn 0.7s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+        }
+        /* Frozen cell visual indicator */
+        .frozen-cell {
+            cursor: pointer !important;
+            opacity: 0.85;
+            background-image: repeating-linear-gradient(
+                -45deg,
+                transparent,
+                transparent 6px,
+                rgba(148, 163, 184, 0.08) 6px,
+                rgba(148, 163, 184, 0.08) 12px
+            );
+        }
+    </style>
+</head>
+<body class="text-slate-800 antialiased min-h-screen flex flex-col">
+
+    <!-- Login / Auth Screen for Multiple Contractors -->
+    <div id="authScreen" class="fixed inset-0 bg-slate-900 z-50 flex items-center justify-center p-4 overflow-hidden">
+        <!-- Animated Construction Centering Background Image -->
+        <img src="https://images.unsplash.com/photo-1504307651254-35680f356dfd?auto=format&fit=crop&w=1920&q=80"
+             onerror="this.src='https://placehold.co/1920x1080/0f172a/f59e0b?text=Centering+Construction+Site'"
+             alt="Centering Construction Site"
+             class="absolute inset-0 w-full h-full object-cover login-bg-animate pointer-events-none select-none">
+        <!-- Dark Gradient Overlay for Readability -->
+        <div class="absolute inset-0 bg-gradient-to-br from-slate-950/85 via-slate-900/70 to-amber-950/75 pointer-events-none"></div>
+
+        <!-- Login Card -->
+        <div class="relative z-10 login-card-animate bg-white/95 backdrop-blur-md rounded-2xl shadow-2xl border border-white/20 max-w-md w-full p-6 sm:p-8">
+            <div class="flex items-center justify-center space-x-3 mb-6">
+                <div class="bg-amber-500 text-slate-900 p-3 rounded-xl shadow-md">
+                    <i class="fa-solid fa-helmet-safety text-2xl"></i>
+                </div>
+                <div>
+                    <h1 class="text-2xl font-extrabold text-slate-900">BuildTrack <span class="text-amber-500">Centering</span></h1>
+                    <p class="text-xs text-slate-500">Multi-Contractor Attendance Portal</p>
+                </div>
+            </div>
+
+            <div class="flex border-b border-slate-200 mb-5">
+                <button id="tabLogin" onclick="switchAuthTab('login')" class="flex-1 pb-2.5 text-sm font-bold text-amber-600 border-b-2 border-amber-500">Contractor Login</button>
+                <button id="tabSignup" onclick="switchAuthTab('signup')" class="flex-1 pb-2.5 text-sm font-semibold text-slate-400">Create Account</button>
+            </div>
+
+            <div class="space-y-4">
+                <div id="authNameWrapper" class="hidden">
+                    <label class="block text-xs font-semibold text-slate-600 mb-1">Full Name / Contractor Name</label>
+                    <input type="text" id="authName" class="w-full border border-slate-300 rounded-lg px-3 py-2.5 text-sm focus:ring-2 focus:ring-amber-500 outline-none" placeholder="e.g. Rajesh Reddy">
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-600 mb-1">Email Address</label>
+                    <input type="email" id="authEmail" class="w-full border border-slate-300 rounded-lg px-3 py-2.5 text-sm focus:ring-2 focus:ring-amber-500 outline-none" placeholder="contractor@example.com">
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-600 mb-1">Password</label>
+                    <input type="password" id="authPassword" class="w-full border border-slate-300 rounded-lg px-3 py-2.5 text-sm focus:ring-2 focus:ring-amber-500 outline-none" placeholder="••••••••">
+                </div>
+                <div id="authError" class="text-xs text-rose-600 font-medium hidden"></div>
+                <button id="authSubmitBtn" onclick="handleAuthSubmit()" class="w-full bg-slate-900 hover:bg-slate-800 text-white font-bold py-2.5 rounded-xl text-sm shadow-md transition">
+                    Login to Dashboard
+                </button>
+            </div>
+
+            <div class="mt-5 pt-4 border-t border-slate-100 text-center">
+                <button onclick="handleQuickDemoLogin()" class="text-xs font-semibold text-emerald-600 hover:text-emerald-700">
+                    <i class="fa-solid fa-bolt mr-1"></i>Continue with Quick Access (Auto-Save)
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Print-Only Header -->
+    <div class="print-header mb-4 pb-2 border-b-2 border-slate-800">
+        <div class="flex justify-between items-end">
+            <div>
+                <h1 id="printBusinessName" class="text-2xl font-bold text-slate-900">BuildTrack Centering Works</h1>
+                <p class="text-sm text-slate-600">Weekly Attendance Sheet (Manual Units Entry)</p>
+            </div>
+            <div class="text-right">
+                <p id="printWeekDisplay" class="text-sm font-bold text-slate-800"></p>
+                <p class="text-xs text-slate-500">Generated on <span id="printDate"></span></p>
+            </div>
+        </div>
+    </div>
+
+    <!-- Top Navigation Bar -->
+    <header class="bg-slate-900 text-white shadow-lg sticky top-0 z-30">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 flex flex-col sm:flex-row justify-between items-center gap-4">
+            <div class="flex items-center space-x-3">
+                <div class="bg-amber-500 text-slate-900 p-2.5 rounded-xl shadow-md">
+                    <i class="fa-solid fa-helmet-safety text-2xl"></i>
+                </div>
+                <div>
+                    <h1 class="text-xl sm:text-2xl font-extrabold tracking-tight">BuildTrack <span class="text-amber-400">Centering</span></h1>
+                    <p id="loggedUserBadge" class="text-xs text-slate-400">Weekly Attendance & Payroll (Cloud Saved)</p>
+                </div>
+            </div>
+            
+            <!-- Action Buttons -->
+            <div class="flex flex-wrap items-center justify-center gap-2 sm:gap-2.5">
+                <button onclick="openSettingsModal()" class="bg-slate-800 hover:bg-slate-700 text-slate-200 px-3 py-2 rounded-lg text-xs sm:text-sm font-medium border border-slate-700 flex items-center gap-1.5 transition">
+                    <i class="fa-solid fa-gear text-amber-400"></i>
+                    <span>Settings</span>
+                </button>
+                <button onclick="exportExcel()" class="bg-blue-600 hover:bg-blue-500 text-white px-3 py-2 rounded-lg text-xs sm:text-sm font-semibold shadow-md flex items-center gap-1.5 transition">
+                    <i class="fa-solid fa-file-excel"></i>
+                    <span>Excel</span>
+                </button>
+                <button onclick="printSheet()" class="bg-slate-700 hover:bg-slate-600 text-white px-3 py-2 rounded-lg text-xs sm:text-sm font-semibold shadow-md flex items-center gap-1.5 transition">
+                    <i class="fa-solid fa-print"></i>
+                    <span>Print</span>
+                </button>
+                <button onclick="shareFullReportWhatsApp()" class="bg-emerald-600 hover:bg-emerald-500 text-white px-3.5 py-2 rounded-lg text-xs sm:text-sm font-semibold shadow-md flex items-center gap-1.5 transition">
+                    <i class="fa-brands fa-whatsapp text-base"></i>
+                    <span>WhatsApp</span>
+                </button>
+                <button onclick="handleLogout()" title="Logout" class="bg-rose-600/90 hover:bg-rose-500 text-white px-3 py-2 rounded-lg text-xs sm:text-sm font-semibold transition">
+                    <i class="fa-solid fa-right-from-bracket"></i>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- Main Content -->
+    <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 flex-1 w-full">
+
+        <!-- Hero / Week Selector Banner -->
+        <section class="relative rounded-2xl overflow-hidden bg-gradient-to-r from-slate-900 via-slate-800 to-amber-900 text-white p-6 mb-6 shadow-md">
+            <div class="relative z-10 flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
+                <div>
+                    <span class="inline-block bg-amber-500/20 text-amber-300 border border-amber-400/30 text-xs font-bold px-2.5 py-1 rounded-full mb-2">
+                        1.5 Units / Full Day Formula • Auto-Freeze Past Days
+                    </span>
+                    <h2 id="greetingBanner" class="text-xl sm:text-2xl font-extrabold">Weekly Attendance Sheet</h2>
+                    <p class="text-slate-300 text-xs sm:text-sm mt-1">Completed days are automatically frozen to prevent accidental changes. Click any locked day to unlock and edit.</p>
+                </div>
+                <div class="flex items-center bg-slate-950/60 border border-slate-700 rounded-xl p-1.5 gap-2">
+                    <button onclick="changeWeek(-1)" class="p-2 hover:bg-slate-800 rounded-lg text-amber-400 transition" title="Previous Week">
+                        <i class="fa-solid fa-chevron-left"></i>
+                    </button>
+                    <div class="px-3 text-center">
+                        <p class="text-[10px] uppercase tracking-wider text-slate-400 font-semibold">Selected Week</p>
+                        <p id="weekDisplay" class="text-sm font-bold text-white whitespace-nowrap">Loading...</p>
+                    </div>
+                    <button onclick="changeWeek(1)" class="p-2 hover:bg-slate-800 rounded-lg text-amber-400 transition" title="Next Week">
+                        <i class="fa-solid fa-chevron-right"></i>
+                    </button>
+                </div>
+            </div>
+        </section>
+
+        <!-- KPI Stats Cards -->
+        <section class="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
+            <div class="bg-white rounded-2xl p-4 sm:p-5 border border-slate-200 shadow-sm flex items-center gap-4">
+                <div class="bg-blue-100 text-blue-600 p-3 rounded-xl">
+                    <i class="fa-solid fa-users text-xl"></i>
+                </div>
+                <div>
+                    <p class="text-xs font-medium text-slate-500">Total Workers</p>
+                    <p id="statWorkers" class="text-xl sm:text-2xl font-extrabold text-slate-800">15</p>
+                </div>
+            </div>
+            <div class="bg-white rounded-2xl p-4 sm:p-5 border border-slate-200 shadow-sm flex items-center gap-4">
+                <div class="bg-emerald-100 text-emerald-600 p-3 rounded-xl">
+                    <i class="fa-solid fa-calendar-check text-xl"></i>
+                </div>
+                <div>
+                    <p class="text-xs font-medium text-slate-500">Total Days Eq.</p>
+                    <p id="statTotalDays" class="text-xl sm:text-2xl font-extrabold text-slate-800">0</p>
+                </div>
+            </div>
+            <div class="bg-white rounded-2xl p-4 sm:p-5 border border-slate-200 shadow-sm flex items-center gap-4">
+                <div class="bg-amber-100 text-amber-600 p-3 rounded-xl">
+                    <i class="fa-solid fa-calculator text-xl"></i>
+                </div>
+                <div>
+                    <p class="text-xs font-medium text-slate-500">Total Units (1.5x)</p>
+                    <p id="statTotalUnits" class="text-xl sm:text-2xl font-extrabold text-amber-600">0</p>
+                </div>
+            </div>
+            <div class="bg-white rounded-2xl p-4 sm:p-5 border border-slate-200 shadow-sm flex items-center gap-4">
+                <div class="bg-slate-900 text-amber-400 p-3 rounded-xl">
+                    <i class="fa-solid fa-indian-rupee-sign text-xl"></i>
+                </div>
+                <div>
+                    <p class="text-xs font-medium text-slate-500">Est. Weekly Payout</p>
+                    <p id="statTotalPay" class="text-xl sm:text-2xl font-extrabold text-slate-800">₹0</p>
+                </div>
+            </div>
+        </section>
+
+        <!-- Controls & Legend Bar -->
+        <div class="bg-white rounded-t-2xl border border-slate-200 border-b-0 p-4 flex flex-col lg:flex-row justify-between items-start lg:items-center gap-4 no-print">
+            <div class="flex flex-wrap items-center gap-2.5">
+                <span class="text-sm font-semibold text-slate-700 mr-1">Manual Entry:</span>
+                <span class="inline-flex items-center gap-1.5 text-xs font-medium bg-emerald-100 text-emerald-800 px-2.5 py-1 rounded-full">
+                    Type <strong>1.5</strong> (Full Day)
+                </span>
+                <span class="inline-flex items-center gap-1.5 text-xs font-medium bg-amber-100 text-amber-800 px-2.5 py-1 rounded-full">
+                    Type <strong>0.75</strong> (Half Day)
+                </span>
+                <span class="inline-flex items-center gap-1.5 text-xs font-medium bg-slate-100 text-slate-700 px-2.5 py-1 rounded-full">
+                    <i class="fa-solid fa-lock text-slate-500"></i> Frozen Day (Click to Edit)
+                </span>
+            </div>
+
+            <div class="flex flex-wrap items-center gap-2 w-full lg:w-auto justify-end">
+                <button onclick="markAllPresentToday()" class="bg-slate-100 hover:bg-slate-200 text-slate-700 px-3 py-1.5 rounded-lg text-xs font-semibold transition">
+                    <i class="fa-solid fa-check-double mr-1 text-emerald-600"></i> Mark All 1.5 Today
+                </button>
+                <button onclick="resetWeek()" class="bg-rose-50 hover:bg-rose-100 text-rose-700 px-3 py-1.5 rounded-lg text-xs font-semibold transition">
+                    <i class="fa-solid fa-rotate-left mr-1"></i> Reset Week
+                </button>
+                <button onclick="openAddWorkerModal()" class="bg-slate-900 hover:bg-slate-800 text-white px-3.5 py-1.5 rounded-lg text-xs font-semibold transition flex items-center gap-1.5">
+                    <i class="fa-solid fa-user-plus text-amber-400"></i> Add Worker
+                </button>
+            </div>
+        </div>
+
+        <!-- Attendance Table -->
+        <div class="bg-white rounded-b-2xl border border-slate-200 shadow-sm overflow-hidden">
+            <div class="table-container overflow-x-auto">
+                <table class="w-full text-sm text-left border-collapse min-w-[850px]">
+                    <thead id="attendanceHead" class="bg-slate-50 text-slate-600 text-xs uppercase tracking-wider border-y border-slate-200">
+                        <!-- Rendered dynamically by JS to show Lock/Unlock buttons per day -->
+                    </thead>
+                    <tbody id="attendanceBody" class="divide-y divide-slate-100">
+                        <!-- Rendered by JS -->
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        <!-- Visual Gallery / Site Showcase -->
+        <section id="gallerySection" class="mt-10 grid grid-cols-1 md:grid-cols-3 gap-6">
+            <div class="bg-white rounded-2xl overflow-hidden border border-slate-200 shadow-sm">
+                <img src="https://images.unsplash.com/photo-1504307651254-35680f356dfd?auto=format&fit=crop&w=800&q=80" onerror="this.src='https://placehold.co/600x360/1e293b/f59e0b?text=Slab+Centering'" alt="Slab Centering" class="w-full h-44 object-cover">
+                <div class="p-4">
+                    <h3 class="font-bold text-slate-800">Slab & Beam Centering</h3>
+                    <p class="text-xs text-slate-500 mt-1">High-precision steel and plywood shuttering works for residential & commercial sites.</p>
+                </div>
+            </div>
+            <div class="bg-white rounded-2xl overflow-hidden border border-slate-200 shadow-sm">
+                <img src="https://images.unsplash.com/photo-1541888946425-d81bb19240f5?auto=format&fit=crop&w=800&q=80" onerror="this.src='https://placehold.co/600x360/1e293b/f59e0b?text=Column+Shuttering'" alt="Column Shuttering" class="w-full h-44 object-cover">
+                <div class="p-4">
+                    <h3 class="font-bold text-slate-800">Skilled 15-Member Crew</h3>
+                    <p class="text-xs text-slate-500 mt-1">Dedicated supervisors, centering masons, carpenters, and helpers managed effortlessly.</p>
+                </div>
+            </div>
+            <div class="bg-white rounded-2xl overflow-hidden border border-slate-200 shadow-sm">
+                <img src="https://images.unsplash.com/photo-1503387762-592deb58ef4e?auto=format&fit=crop&w=800&q=80" onerror="this.src='https://placehold.co/600x360/1e293b/f59e0b?text=Site+Management'" alt="Site Management" class="w-full h-44 object-cover">
+                <div class="p-4">
+                    <h3 class="font-bold text-slate-800">Transparent Weekly Payroll</h3>
+                    <p class="text-xs text-slate-500 mt-1">Export to Excel, print A4 sheets, or send instant WhatsApp wage slips directly to workers.</p>
+                </div>
+            </div>
+        </section>
+
+    </main>
+
+    <!-- Footer -->
+    <footer class="bg-slate-900 text-slate-400 text-xs py-5 mt-12">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row justify-between items-center gap-3">
+            <p>&copy; 2026 BuildTrack Centering Contractor. Cloud database enabled for multiple contractors.</p>
+            <div class="flex items-center gap-4">
+                <button onclick="openSettingsModal()" class="hover:text-amber-400 transition">Configure WhatsApp</button>
+                <button onclick="exportExcel()" class="hover:text-amber-400 transition"><i class="fa-solid fa-file-excel mr-1"></i>Export Excel</button>
+            </div>
+        </div>
+    </footer>
+
+    <!-- Unlock Confirmation Modal (Custom replacement for confirm()) -->
+    <div id="unlockModal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 hidden items-center justify-center p-4">
+        <div class="bg-white rounded-2xl shadow-2xl max-w-sm w-full p-6 text-center">
+            <div class="w-12 h-12 rounded-full bg-amber-100 text-amber-600 flex items-center justify-center mx-auto mb-4">
+                <i class="fa-solid fa-lock text-xl"></i>
+            </div>
+            <h3 class="text-lg font-bold text-slate-900 mb-2">Attendance Frozen</h3>
+            <p id="unlockModalMsg" class="text-sm text-slate-600 mb-6">
+                This day is completed and locked to prevent accidental edits. Do you want to unlock it to make changes?
+            </p>
+            <div class="flex justify-center gap-3">
+                <button onclick="closeUnlockModal()" class="px-4 py-2 rounded-xl text-sm font-semibold text-slate-600 bg-slate-100 hover:bg-slate-200 transition">
+                    Keep Frozen
+                </button>
+                <button id="confirmUnlockBtn" onclick="confirmUnlockDay()" class="px-4 py-2 rounded-xl text-sm font-bold bg-amber-500 hover:bg-amber-400 text-slate-900 transition">
+                    <i class="fa-solid fa-lock-open mr-1"></i> Unlock & Edit
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Settings Modal -->
+    <div id="settingsModal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-40 hidden items-center justify-center p-4">
+        <div class="bg-white rounded-2xl shadow-2xl max-w-md w-full p-6">
+            <div class="flex justify-between items-center mb-4">
+                <h3 class="text-lg font-bold text-slate-900"><i class="fa-solid fa-gear text-amber-500 mr-2"></i>Business & WhatsApp Settings</h3>
+                <button onclick="closeSettingsModal()" class="text-slate-400 hover:text-slate-600"><i class="fa-solid fa-xmark text-lg"></i></button>
+            </div>
+            <div class="space-y-4">
+                <div>
+                    <label class="block text-xs font-semibold text-slate-600 mb-1">Business Name</label>
+                    <input type="text" id="settingBusinessName" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-amber-500 outline-none">
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-600 mb-1">WhatsApp Number (with country code, e.g. 919876543210)</label>
+                    <input type="text" id="settingWhatsAppNumber" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-amber-500 outline-none" placeholder="919876543210">
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-600 mb-1">Default Rate per Unit (₹)</label>
+                    <input type="number" id="settingDefaultRate" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-amber-500 outline-none">
+                </div>
+            </div>
+            <div class="flex justify-end gap-2 mt-6">
+                <button onclick="closeSettingsModal()" class="px-4 py-2 rounded-lg text-sm font-semibold text-slate-600 hover:bg-slate-100">Cancel</button>
+                <button onclick="saveSettings()" class="px-4 py-2 rounded-lg text-sm font-bold bg-amber-500 hover:bg-amber-400 text-slate-900">Save Settings</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Add Worker Modal -->
+    <div id="workerModal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-40 hidden items-center justify-center p-4">
+        <div class="bg-white rounded-2xl shadow-2xl max-w-md w-full p-6">
+            <div class="flex justify-between items-center mb-4">
+                <h3 class="text-lg font-bold text-slate-900"><i class="fa-solid fa-user-plus text-amber-500 mr-2"></i>Add New Worker</h3>
+                <button onclick="closeWorkerModal()" class="text-slate-400 hover:text-slate-600"><i class="fa-solid fa-xmark text-lg"></i></button>
+            </div>
+            <div class="space-y-4">
+                <div>
+                    <label class="block text-xs font-semibold text-slate-600 mb-1">Worker Name</label>
+                    <input type="text" id="newWorkerName" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-amber-500 outline-none" placeholder="e.g. Ramesh Kumar">
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-600 mb-1">Role</label>
+                    <select id="newWorkerRole" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-amber-500 outline-none">
+                        <option value="Supervisor">Supervisor</option>
+                        <option value="Centering Mason">Centering Mason</option>
+                        <option value="Carpenter">Carpenter</option>
+                        <option value="Helper" selected>Helper</option>
+                    </select>
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-600 mb-1">WhatsApp Number (Optional)</label>
+                    <input type="text" id="newWorkerPhone" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-amber-500 outline-none" placeholder="919876543210">
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-600 mb-1">Rate per Unit (₹)</label>
+                    <input type="number" id="newWorkerRate" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-amber-500 outline-none">
+                </div>
+            </div>
+            <div class="flex justify-end gap-2 mt-6">
+                <button onclick="closeWorkerModal()" class="px-4 py-2 rounded-lg text-sm font-semibold text-slate-600 hover:bg-slate-100">Cancel</button>
+                <button onclick="addWorker()" class="px-4 py-2 rounded-lg text-sm font-bold bg-slate-900 hover:bg-slate-800 text-white">Add to Crew</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Toast Notification -->
+    <div id="toast" class="fixed bottom-5 right-5 bg-slate-900 text-white px-4 py-3 rounded-xl shadow-xl text-sm font-medium flex items-center gap-2 transition-all duration-300 translate-y-20 opacity-0 z-50">
+        <i class="fa-solid fa-circle-check text-emerald-400"></i>
+        <span id="toastMsg">Saved</span>
+    </div>
+
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously, signInWithCustomToken, signInWithEmailAndPassword, createUserWithEmailAndPassword, updateProfile, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore, doc, setDoc, getDoc } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+        // Firebase Setup (Uses environment config when available)
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'centering-contractor-app';
+        const firebaseConfig = typeof __firebase_config !== 'undefined' ? JSON.parse(__firebase_config) : null;
+        let app, db, auth, currentUser = null;
+
+        if (firebaseConfig) {
+            app = initializeApp(firebaseConfig);
+            db = getFirestore(app);
+            auth = getAuth(app);
+        }
+
+        // --- Constants & State ---
+        const MULTIPLIER = 1.5; // Default Full Day Unit
+        const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+        let authMode = 'login';
+        let pendingUnlockDateKey = null;
+        let pendingUnlockDayLabel = '';
+        
+        // Default 15 workers tailored for a centering contractor
+        const defaultWorkers = [
+            { id: 1, name: "Ramesh Kumar", role: "Supervisor", phone: "", rate: 800 },
+            { id: 2, name: "Suresh Babu", role: "Centering Mason", phone: "", rate: 700 },
+            { id: 3, name: "Venkatesh R.", role: "Centering Mason", phone: "", rate: 700 },
+            { id: 4, name: "Mahesh Goud", role: "Carpenter", phone: "", rate: 650 },
+            { id: 5, name: "Rajesh Yadav", role: "Carpenter", phone: "", rate: 650 },
+            { id: 6, name: "Srinivas K.", role: "Centering Mason", phone: "", rate: 700 },
+            { id: 7, name: "Naresh P.", role: "Helper", phone: "", rate: 500 },
+            { id: 8, name: "Prakash M.", role: "Helper", phone: "", rate: 500 },
+            { id: 9, name: "Ravi Teja", role: "Helper", phone: "", rate: 500 },
+            { id: 10, name: "Anil Kumar", role: "Carpenter", phone: "", rate: 650 },
+            { id: 11, name: "Kiran N.", role: "Helper", phone: "", rate: 500 },
+            { id: 12, name: "Ganesh V.", role: "Helper", phone: "", rate: 500 },
+            { id: 13, name: "Deepak S.", role: "Helper", phone: "", rate: 500 },
+            { id: 14, name: "Ashok B.", role: "Helper", phone: "", rate: 500 },
+            { id: 15, name: "Vijay L.", role: "Helper", phone: "", rate: 500 }
+        ];
+
+        let state = {
+            workers: [],
+            attendance: {}, // Keyed by weekId -> workerId -> array of 7 numeric values (e.g., 1.5, 0.75, 0, '')
+            dayLocks: {},   // Keyed by 'YYYY-MM-DD' -> boolean (true = frozen/locked, false = unlocked for editing)
+            settings: {
+                businessName: "Centering Contracting Works",
+                whatsappNumber: "",
+                defaultRate: 600,
+                contractorName: ""
+            },
+            weekOffset: 0
+        };
+
+        // --- Greeting Helper ---
+        function getTimeGreeting(name) {
+            const hour = new Date().getHours();
+            let period = 'Good Morning';
+            if (hour >= 12 && hour < 17) {
+                period = 'Good Afternoon';
+            } else if (hour >= 17 && hour < 21) {
+                period = 'Good Evening';
+            } else if (hour >= 21 || hour < 5) {
+                period = 'Good Night';
+            }
+            const displayName = (name || '').trim();
+            return displayName ? `${period}, ${displayName}!` : `${period}!`;
+        }
+
+        function updateGreetingUI() {
+            const fallbackFromEmail = currentUser && currentUser.email ? currentUser.email.split('@')[0] : '';
+            const contractorName = state.settings.contractorName || (currentUser && currentUser.displayName) || fallbackFromEmail || 'Contractor';
+            const greetingText = getTimeGreeting(contractorName);
+            const bannerEl = document.getElementById('greetingBanner');
+            if (bannerEl) {
+                bannerEl.textContent = greetingText;
+            }
+            const badgeEl = document.getElementById('loggedUserBadge');
+            if (badgeEl) {
+                badgeEl.textContent = `${greetingText} • Weekly Attendance & Payroll`;
+            }
+        }
+
+        // --- Auth UI Handlers ---
+        window.switchAuthTab = function(mode) {
+            authMode = mode;
+            const tabLogin = document.getElementById('tabLogin');
+            const tabSignup = document.getElementById('tabSignup');
+            const nameWrapper = document.getElementById('authNameWrapper');
+            const btn = document.getElementById('authSubmitBtn');
+            document.getElementById('authError').classList.add('hidden');
+            if (mode === 'login') {
+                tabLogin.className = 'flex-1 pb-2.5 text-sm font-bold text-amber-600 border-b-2 border-amber-500';
+                tabSignup.className = 'flex-1 pb-2.5 text-sm font-semibold text-slate-400';
+                if (nameWrapper) nameWrapper.classList.add('hidden');
+                btn.textContent = 'Login to Dashboard';
+            } else {
+                tabSignup.className = 'flex-1 pb-2.5 text-sm font-bold text-amber-600 border-b-2 border-amber-500';
+                tabLogin.className = 'flex-1 pb-2.5 text-sm font-semibold text-slate-400';
+                if (nameWrapper) nameWrapper.classList.remove('hidden');
+                btn.textContent = 'Create Contractor Account';
+            }
+        };
+
+        window.handleAuthSubmit = async function() {
+            const nameInput = document.getElementById('authName');
+            const name = nameInput ? nameInput.value.trim() : '';
+            const email = document.getElementById('authEmail').value.trim();
+            const pass = document.getElementById('authPassword').value.trim();
+            const errEl = document.getElementById('authError');
+            errEl.classList.add('hidden');
+            if (authMode === 'signup' && !name) {
+                errEl.textContent = 'Please enter your full name to create an account.';
+                errEl.classList.remove('hidden');
+                return;
+            }
+            if (!email || !pass) {
+                errEl.textContent = 'Please enter both email and password.';
+                errEl.classList.remove('hidden');
+                return;
+            }
+            if (!auth) {
+                errEl.textContent = 'Cloud database not configured yet. Use Quick Access.';
+                errEl.classList.remove('hidden');
+                return;
+            }
+            try {
+                if (authMode === 'login') {
+                    await signInWithEmailAndPassword(auth, email, pass);
+                } else {
+                    const cred = await createUserWithEmailAndPassword(auth, email, pass);
+                    await updateProfile(cred.user, { displayName: name });
+                    state.settings.contractorName = name;
+                    await saveData();
+                    updateGreetingUI();
+                }
+            } catch (err) {
+                errEl.textContent = err.message;
+                errEl.classList.remove('hidden');
+            }
+        };
+
+        window.handleQuickDemoLogin = async function() {
+            if (auth) {
+                try {
+                    if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+                        await signInWithCustomToken(auth, __initial_auth_token);
+                    } else {
+                        await signInAnonymously(auth);
+                    }
+                } catch (e) {
+                    showToast('Signed in offline');
+                    document.getElementById('authScreen').classList.add('hidden');
+                    loadFromStorageOrDefaults();
+                }
+            } else {
+                document.getElementById('authScreen').classList.add('hidden');
+                loadFromStorageOrDefaults();
+            }
+        };
+
+        window.handleLogout = async function() {
+            if (auth) await signOut(auth);
+            currentUser = null;
+            document.getElementById('authScreen').classList.remove('hidden');
+            showToast('Logged out');
+        };
+
+        // --- Cloud Database Load & Save (Firestore) ---
+        async function loadContractorData() {
+            if (db && currentUser) {
+                try {
+                    const docRef = doc(db, 'artifacts', appId, 'users', currentUser.uid, 'data', 'attendance_state');
+                    const snap = await getDoc(docRef);
+                    if (snap.exists()) {
+                        const data = snap.data();
+                        state.workers = data.workers || [...defaultWorkers];
+                        state.attendance = data.attendance ? JSON.parse(data.attendance) : {};
+                        state.dayLocks = data.dayLocks ? JSON.parse(data.dayLocks) : {};
+                        state.settings = { ...state.settings, ...(data.settings || {}) };
+                        renderAll();
+                        return;
+                    }
+                } catch (e) {
+                    console.error('Firestore load error:', e);
+                }
+            }
+            loadFromStorageOrDefaults();
+        }
+
+        function loadFromStorageOrDefaults() {
+            state.workers = [...defaultWorkers];
+            state.attendance = {};
+            state.dayLocks = {};
+            renderAll();
+        }
+
+        async function saveData() {
+            if (db && currentUser) {
+                try {
+                    const docRef = doc(db, 'artifacts', appId, 'users', currentUser.uid, 'data', 'attendance_state');
+                    await setDoc(docRef, {
+                        workers: state.workers,
+                        attendance: JSON.stringify(state.attendance),
+                        dayLocks: JSON.stringify(state.dayLocks),
+                        settings: state.settings,
+                        updatedAt: new Date().toISOString()
+                    });
+                } catch (e) {
+                    console.error('Firestore save error:', e);
+                }
+            }
+        }
+
+        // --- Initialization ---
+        if (auth) {
+            onAuthStateChanged(auth, async (user) => {
+                if (user) {
+                    currentUser = user;
+                    document.getElementById('authScreen').classList.add('hidden');
+                    await loadContractorData();
+                    updateGreetingUI();
+                } else {
+                    document.getElementById('authScreen').classList.remove('hidden');
+                }
+            });
+        } else {
+            loadFromStorageOrDefaults();
+            updateGreetingUI();
+        }
+
+        // --- Date / Week Helpers ---
+        function getMonday(offsetWeeks = 0) {
+            const d = new Date();
+            const day = d.getDay();
+            const diff = d.getDate() - day + (day === 0 ? -6 : 1) + (offsetWeeks * 7);
+            const mon = new Date(d.setDate(diff));
+            mon.setHours(0, 0, 0, 0);
+            return mon;
+        }
+
+        function getDateForDayIndex(dayIdx) {
+            const mon = getMonday(state.weekOffset);
+            const d = new Date(mon);
+            d.setDate(mon.getDate() + dayIdx);
+            return d;
+        }
+
+        function getDateKey(dateObj) {
+            const y = dateObj.getFullYear();
+            const m = String(dateObj.getMonth() + 1).padStart(2, '0');
+            const d = String(dateObj.getDate()).padStart(2, '0');
+            return `${y}-${m}-${d}`;
+        }
+
+        function getTodayDateKey() {
+            return getDateKey(new Date());
+        }
+
+        /**
+         * Determines whether a given day column is frozen (locked).
+         * - If explicitly set in state.dayLocks[dateKey], use that value.
+         * - Otherwise, automatically freeze any day strictly BEFORE today.
+         */
+        function isDayFrozen(dayIdx) {
+            const dateObj = getDateForDayIndex(dayIdx);
+            const key = getDateKey(dateObj);
+            if (typeof state.dayLocks[key] === 'boolean') {
+                return state.dayLocks[key];
+            }
+            // Auto-freeze completed (past) days
+            return key < getTodayDateKey();
+        }
+
+        function getWeekId() {
+            return getDateKey(getMonday(state.weekOffset));
+        }
+
+        function getWeekDisplay() {
+            const mon = getMonday(state.weekOffset);
+            const sun = new Date(mon);
+            sun.setDate(sun.getDate() + 6);
+            const opts = { month: 'short', day: 'numeric' };
+            return `${mon.toLocaleDateString('en-IN', opts)} - ${sun.toLocaleDateString('en-IN', opts)}, ${sun.getFullYear()}`;
+        }
+
+        window.changeWeek = function(delta) {
+            state.weekOffset += delta;
+            renderAll();
+        };
+
+        // --- Freeze / Unlock Handlers ---
+        window.handleDayLockClick = function(dayIdx) {
+            const dateObj = getDateForDayIndex(dayIdx);
+            const key = getDateKey(dateObj);
+            const dayLabel = `${DAYS[dayIdx]} (${dateObj.toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })})`;
+            const currentlyFrozen = isDayFrozen(dayIdx);
+
+            if (currentlyFrozen) {
+                // Ask before unlocking to edit
+                pendingUnlockDateKey = key;
+                pendingUnlockDayLabel = dayLabel;
+                document.getElementById('unlockModalMsg').textContent =
+                    `${dayLabel} is completed and frozen. Do you want to unlock it to make edits?`;
+                const modal = document.getElementById('unlockModal');
+                modal.classList.remove('hidden');
+                modal.classList.add('flex');
+            } else {
+                // Manually freeze this day immediately
+                state.dayLocks[key] = true;
+                saveData();
+                renderAll();
+                showToast(`${dayLabel} attendance frozen!`);
+            }
+        };
+
+        window.confirmUnlockDay = function() {
+            if (pendingUnlockDateKey) {
+                state.dayLocks[pendingUnlockDateKey] = false;
+                saveData();
+                renderAll();
+                showToast(`${pendingUnlockDayLabel} unlocked for editing`);
+            }
+            closeUnlockModal();
+        };
+
+        window.closeUnlockModal = function() {
+            pendingUnlockDateKey = null;
+            pendingUnlockDayLabel = '';
+            const modal = document.getElementById('unlockModal');
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+        };
+
+        function ensureWeekData() {
+            const wid = getWeekId();
+            if (!state.attendance[wid]) {
+                state.attendance[wid] = {};
+            }
+            state.workers.forEach(w => {
+                if (!state.attendance[wid][w.id]) {
+                    state.attendance[wid][w.id] = ['', '', '', '', '', '', ''];
+                }
+            });
+        }
+
+        // Parse manual cell value safely (supports old 'P'/'H'/'A' or numbers)
+        function parseUnitValue(val) {
+            if (val === 'P') return MULTIPLIER;
+            if (val === 'H') return MULTIPLIER / 2;
+            if (val === 'A' || val === '' || val === null || val === undefined) return 0;
+            const num = parseFloat(val);
+            return isNaN(num) || num < 0 ? 0 : num;
+        }
+
+        // --- Manual Attendance Actions ---
+        window.updateManualAttendance = function(workerId, dayIndex, value) {
+            if (isDayFrozen(dayIndex)) {
+                handleDayLockClick(dayIndex);
+                return;
+            }
+            const wid = getWeekId();
+            ensureWeekData();
+            state.attendance[wid][workerId][dayIndex] = value.trim();
+            saveData();
+            renderAll();
+        };
+
+        window.markAllPresentToday = function() {
+            const wid = getWeekId();
+            ensureWeekData();
+            const today = new Date().getDay();
+            const dayIdx = today === 0 ? 6 : today - 1;
+            if (isDayFrozen(dayIdx)) {
+                handleDayLockClick(dayIdx);
+                return;
+            }
+            state.workers.forEach(w => {
+                state.attendance[wid][w.id][dayIdx] = String(MULTIPLIER);
+            });
+            saveData();
+            renderAll();
+            showToast(`Marked all 1.5 for ${DAYS[dayIdx]}`);
+        };
+
+        window.resetWeek = function() {
+            const wid = getWeekId();
+            state.attendance[wid] = {};
+            ensureWeekData();
+            saveData();
+            renderAll();
+            showToast('Week attendance reset');
+        };
+
+        // --- Rendering ---
+        function renderAll() {
+            ensureWeekData();
+            updateGreetingUI();
+            const weekStr = getWeekDisplay();
+            document.getElementById('weekDisplay').textContent = weekStr;
+            document.getElementById('printWeekDisplay').textContent = `Week: ${weekStr}`;
+            document.getElementById('printBusinessName').textContent = state.settings.businessName;
+            document.getElementById('printDate').textContent = new Date().toLocaleDateString('en-IN');
+
+            // Render Table Header with Lock / Freeze status per day
+            const thead = document.getElementById('attendanceHead');
+            const dayHeadersHtml = DAYS.map((dayName, idx) => {
+                const dateObj = getDateForDayIndex(idx);
+                const dateShort = dateObj.toLocaleDateString('en-IN', { day: 'numeric', month: 'short' });
+                const frozen = isDayFrozen(idx);
+                const isToday = getDateKey(dateObj) === getTodayDateKey();
+
+                return `
+                    <th class="py-2.5 px-2 text-center ${isToday ? 'bg-amber-50/70' : ''}">
+                        <div class="flex flex-col items-center gap-1">
+                            <span class="font-bold ${isToday ? 'text-amber-700' : 'text-slate-700'}">${dayName}</span>
+                            <span class="text-[10px] font-medium text-slate-400 normal-case">${dateShort}</span>
+                            <button onclick="handleDayLockClick(${idx})"
+                                title="${frozen ? 'Frozen — Click to unlock and edit' : 'Open — Click to freeze this day'}"
+                                class="no-print mt-0.5 inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold transition ${
+                                    frozen
+                                    ? 'bg-slate-200 text-slate-700 hover:bg-amber-200 hover:text-amber-900'
+                                    : 'bg-emerald-100 text-emerald-700 hover:bg-slate-200 hover:text-slate-700'
+                                }">
+                                <i class="fa-solid ${frozen ? 'fa-lock' : 'fa-lock-open'} text-[9px]"></i>
+                                <span>${frozen ? 'Frozen' : 'Open'}</span>
+                            </button>
+                        </div>
+                    </th>
+                `;
+            }).join('');
+
+            thead.innerHTML = `
+                <tr>
+                    <th class="py-3.5 px-4 sticky left-0 bg-slate-50 z-20 shadow-[2px_0_5px_-2px_rgba(0,0,0,0.05)]">Worker Details</th>
+                    ${dayHeadersHtml}
+                    <th class="py-3.5 px-3 text-center bg-amber-50/60">Days Eq.</th>
+                    <th class="py-3.5 px-3 text-center bg-amber-100/60 text-amber-800">Units</th>
+                    <th class="py-3.5 px-3 text-right">Weekly Pay</th>
+                    <th class="py-3.5 px-3 text-center no-print">Actions</th>
+                </tr>
+            `;
+
+            const wid = getWeekId();
+            const tbody = document.getElementById('attendanceBody');
+            tbody.innerHTML = '';
+
+            let totalDaysAll = 0;
+            let totalUnitsAll = 0;
+            let totalPayAll = 0;
+
+            state.workers.forEach(worker => {
+                const daysArr = state.attendance[wid][worker.id];
+                let workerDays = 0;
+                let workerUnits = 0;
+
+                const dayInputsHtml = daysArr.map((rawVal, idx) => {
+                    const num = parseUnitValue(rawVal);
+                    if (num > 0) {
+                        workerUnits += num;
+                        workerDays += (num / MULTIPLIER);
+                    }
+                    const displayVal = rawVal === 'P' ? '1.5' : (rawVal === 'H' ? '0.75' : (rawVal === 'A' ? '' : rawVal));
+                    const frozen = isDayFrozen(idx);
+
+                    let colorClass = num >= 1.5 ? 'bg-emerald-50 border-emerald-400 text-emerald-800 font-bold' :
+                                    (num > 0 ? 'bg-amber-50 border-amber-400 text-amber-900 font-bold' : 'bg-white border-slate-300 text-slate-600');
+
+                    if (frozen) {
+                        colorClass += ' frozen-cell border-slate-300';
+                    }
+
+                    return `
+                        <td class="py-2 px-1.5 text-center">
+                            <input type="number" step="0.25" min="0" max="5" placeholder="0"
+                                value="${displayVal}"
+                                ${frozen ? `readonly onclick="handleDayLockClick(${idx})" title="This day is frozen. Click to unlock and edit."` : `onchange="updateManualAttendance(${worker.id}, ${idx}, this.value)"`}
+                                class="day-input w-14 h-9 text-center rounded-lg border text-xs outline-none focus:ring-2 focus:ring-amber-500 transition ${colorClass}">
+                        </td>
+                    `;
+                }).join('');
+
+                const workerPay = Math.round(workerUnits * (worker.rate || state.settings.defaultRate));
+                totalDaysAll += workerDays;
+                totalUnitsAll += workerUnits;
+                totalPayAll += workerPay;
+
+                const tr = document.createElement('tr');
+                tr.className = 'hover:bg-slate-50/80 transition group';
+                tr.innerHTML = `
+                    <td class="py-3 px-4 sticky left-0 bg-white group-hover:bg-slate-50 z-10 shadow-[2px_0_5px_-2px_rgba(0,0,0,0.05)]">
+                        <div class="flex items-center gap-3">
+                            <div class="w-8 h-8 rounded-full bg-slate-200 text-slate-700 font-bold text-xs flex items-center justify-center shrink-0">
+                                ${worker.name.charAt(0)}
+                            </div>
+                            <div>
+                                <div class="font-bold text-slate-800 leading-tight">${worker.name}</div>
+                                <div class="text-[11px] text-slate-500">${worker.role} • ₹${worker.rate}/u</div>
+                            </div>
+                        </div>
+                    </td>
+                    ${dayInputsHtml}
+                    <td class="py-3 px-3 text-center font-semibold text-slate-700 bg-amber-50/40">${workerDays.toFixed(2).replace(/\.00$/, '')}</td>
+                    <td class="py-3 px-3 text-center font-extrabold text-amber-700 bg-amber-100/50 text-base">${workerUnits.toFixed(2).replace(/\.00$/, '')}</td>
+                    <td class="py-3 px-3 text-right font-bold text-slate-800">₹${workerPay.toLocaleString('en-IN')}</td>
+                    <td class="py-3 px-3 text-center no-print">
+                        <div class="flex items-center justify-center gap-1.5">
+                            <button onclick="shareWorkerWhatsApp(${worker.id})" title="Send WhatsApp Slip" class="p-2 rounded-lg bg-emerald-50 text-emerald-600 hover:bg-emerald-500 hover:text-white transition">
+                                <i class="fa-brands fa-whatsapp"></i>
+                            </button>
+                            <button onclick="deleteWorker(${worker.id})" title="Remove Worker" class="p-2 rounded-lg bg-rose-50 text-rose-500 hover:bg-rose-500 hover:text-white transition">
+                                <i class="fa-solid fa-trash-can text-xs"></i>
+                            </button>
+                        </div>
+                    </td>
+                `;
+                tbody.appendChild(tr);
+            });
+
+            // Update KPI cards
+            document.getElementById('statWorkers').textContent = state.workers.length;
+            document.getElementById('statTotalDays').textContent = totalDaysAll.toFixed(2).replace(/\.00$/, '');
+            document.getElementById('statTotalUnits').textContent = totalUnitsAll.toFixed(2).replace(/\.00$/, '');
+            document.getElementById('statTotalPay').textContent = '₹' + totalPayAll.toLocaleString('en-IN');
+        }
+
+        // --- WhatsApp Integration ---
+        window.shareFullReportWhatsApp = function() {
+            const wid = getWeekId();
+            const weekStr = getWeekDisplay();
+            let msg = `*${state.settings.businessName}*\n📅 Weekly Attendance Report\nPeriod: ${weekStr}\n------------------------\n`;
+            let grandUnits = 0, grandPay = 0;
+
+            state.workers.forEach((w, i) => {
+                const daysArr = state.attendance[wid][w.id];
+                let units = daysArr.reduce((acc, v) => acc + parseUnitValue(v), 0);
+                const pay = Math.round(units * (w.rate || state.settings.defaultRate));
+                grandUnits += units;
+                grandPay += pay;
+                msg += `${i + 1}. *${w.name}*: ${units.toFixed(2).replace(/\.00$/, '')} units (₹${pay})\n`;
+            });
+
+            msg += `------------------------\n*TOTAL UNITS:* ${grandUnits.toFixed(2).replace(/\.00$/, '')}\n*TOTAL PAYOUT:* ₹${grandPay.toLocaleString('en-IN')}\n`;
+            const phone = state.settings.whatsappNumber.replace(/\D/g, '');
+            window.open(phone ? `https://wa.me/${phone}?text=${encodeURIComponent(msg)}` : `https://wa.me/?text=${encodeURIComponent(msg)}`, '_blank');
+        };
+
+        window.shareWorkerWhatsApp = function(workerId) {
+            const wid = getWeekId();
+            const w = state.workers.find(x => x.id === workerId);
+            if (!w) return;
+            const daysArr = state.attendance[wid][w.id];
+            let units = daysArr.reduce((acc, v) => acc + parseUnitValue(v), 0);
+            let days = units / MULTIPLIER;
+            const pay = Math.round(units * (w.rate || state.settings.defaultRate));
+
+            let msg = `*${state.settings.businessName}*\n👷 Worker Slip: *${w.name}*\n📅 Week: ${getWeekDisplay()}\n------------------------\nDays Eq.: ${days.toFixed(2).replace(/\.00$/, '')}\nTotal Units: *${units.toFixed(2).replace(/\.00$/, '')}*\nRate: ₹${w.rate}\n*Total Amount: ₹${pay.toLocaleString('en-IN')}*\n`;
+            const phone = (w.phone || state.settings.whatsappNumber || '').replace(/\D/g, '');
+            window.open(phone ? `https://wa.me/${phone}?text=${encodeURIComponent(msg)}` : `https://wa.me/?text=${encodeURIComponent(msg)}`, '_blank');
+        };
+
+        // --- Real Excel (.xlsx) Export & Print ---
+        window.exportExcel = function() {
+            const wid = getWeekId();
+            const rows = state.workers.map(w => {
+                const daysArr = state.attendance[wid][w.id].map(v => parseUnitValue(v));
+                const units = daysArr.reduce((a, b) => a + b, 0);
+                const days = Number((units / MULTIPLIER).toFixed(2));
+                const pay = Math.round(units * (w.rate || state.settings.defaultRate));
+                return {
+                    'Worker Name': w.name,
+                    'Role': w.role,
+                    'Mon': daysArr[0], 'Tue': daysArr[1], 'Wed': daysArr[2],
+                    'Thu': daysArr[3], 'Fri': daysArr[4], 'Sat': daysArr[5], 'Sun': daysArr[6],
+                    'Days Eq.': days,
+                    'Total Units': Number(units.toFixed(2)),
+                    'Rate (₹)': w.rate,
+                    'Weekly Pay (₹)': pay
+                };
+            });
+
+            const ws = XLSX.utils.json_to_sheet(rows);
+            const wb = XLSX.utils.book_new();
+            XLSX.utils.book_append_sheet(wb, ws, 'Attendance');
+            XLSX.writeFile(wb, `Centering_Attendance_${wid}.xlsx`);
+            showToast('Excel (.xlsx) Downloaded!');
+        };
+
+        window.printSheet = function() {
+            window.print();
+        };
+
+        // --- Modals & CRUD ---
+        window.openSettingsModal = function() {
+            document.getElementById('settingBusinessName').value = state.settings.businessName;
+            document.getElementById('settingWhatsAppNumber').value = state.settings.whatsappNumber;
+            document.getElementById('settingDefaultRate').value = state.settings.defaultRate;
+            document.getElementById('settingsModal').classList.remove('hidden');
+            document.getElementById('settingsModal').classList.add('flex');
+        };
+        window.closeSettingsModal = function() {
+            document.getElementById('settingsModal').classList.add('hidden');
+            document.getElementById('settingsModal').classList.remove('flex');
+        };
+        window.saveSettings = function() {
+            state.settings.businessName = document.getElementById('settingBusinessName').value.trim() || "Centering Works";
+            state.settings.whatsappNumber = document.getElementById('settingWhatsAppNumber').value.trim();
+            state.settings.defaultRate = parseFloat(document.getElementById('settingDefaultRate').value) || 600;
+            saveData();
+            closeSettingsModal();
+            renderAll();
+            showToast('Settings saved to cloud');
+        };
+
+        window.openAddWorkerModal = function() {
+            document.getElementById('newWorkerName').value = '';
+            document.getElementById('newWorkerPhone').value = '';
+            document.getElementById('newWorkerRate').value = state.settings.defaultRate;
+            document.getElementById('workerModal').classList.remove('hidden');
+            document.getElementById('workerModal').classList.add('flex');
+        };
+        window.closeWorkerModal = function() {
+            document.getElementById('workerModal').classList.add('hidden');
+            document.getElementById('workerModal').classList.remove('flex');
+        };
+        window.addWorker = function() {
+            const name = document.getElementById('newWorkerName').value.trim();
+            if (!name) { showToast('Please enter worker name'); return; }
+            const newId = state.workers.length ? Math.max(...state.workers.map(w => w.id)) + 1 : 1;
+            state.workers.push({
+                id: newId,
+                name: name,
+                role: document.getElementById('newWorkerRole').value,
+                phone: document.getElementById('newWorkerPhone').value.trim(),
+                rate: parseFloat(document.getElementById('newWorkerRate').value) || state.settings.defaultRate
+            });
+            saveData();
+            closeWorkerModal();
+            renderAll();
+            showToast(`${name} added to crew`);
+        };
+
+        window.deleteWorker = function(id) {
+            state.workers = state.workers.filter(w => w.id !== id);
+            saveData();
+            renderAll();
+            showToast('Worker removed');
+        };
+
+        function showToast(msg) {
+            const toast = document.getElementById('toast');
+            document.getElementById('toastMsg').textContent = msg;
+            toast.classList.remove('translate-y-20', 'opacity-0');
+            setTimeout(() => toast.classList.add('translate-y-20', 'opacity-0'), 2500);
+        }
+    </script>
+</body>
+</html>
