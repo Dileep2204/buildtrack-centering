@@ -962,6 +962,32 @@
         attachEnterNavigation(['newWorkerName', 'newWorkerRole', 'newWorkerPhone', 'newWorkerRate'], () => {
             window.addWorker();
         });
+
+        // --- Auto-Logout after 5 Minutes of Inactivity ---
+        const INACTIVITY_LIMIT_MS = 5 * 60 * 1000; // 5 minutes
+        let inactivityTimer = null;
+
+        function resetInactivityTimer() {
+            if (inactivityTimer) clearTimeout(inactivityTimer);
+            const authScreen = document.getElementById('authScreen');
+            // Only run the timer when the user is logged in (authScreen is hidden)
+            if (authScreen && !authScreen.classList.contains('hidden')) return;
+
+            inactivityTimer = setTimeout(() => {
+                if (typeof window.handleLogout === 'function') {
+                    window.handleLogout();
+                    showToast('Logged out due to 5 minutes of inactivity');
+                }
+            }, INACTIVITY_LIMIT_MS);
+        }
+
+        // Reset timer on any user movement or interaction
+        ['mousemove', 'mousedown', 'keydown', 'scroll', 'touchstart', 'click'].forEach(evt => {
+            document.addEventListener(evt, resetInactivityTimer, { passive: true });
+        });
+
+        // Start timer immediately if already logged in on page load
+        resetInactivityTimer();
     </script>
 </body>
 </html>
