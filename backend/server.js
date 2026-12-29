@@ -2,12 +2,78 @@ import express from "express";
 import cors from "cors";
 import bcrypt from "bcryptjs";
 import jwt from "jsonwebtoken";
-import * as otplib from "otplib";
+import crypto from "crypto";
 import QRCode from "qrcode";
-const authenticator = otplib.authenticator || otplib.default?.authenticator;
 import { SecretsManagerClient, GetSecretValueCommand } from "@aws-sdk/client-secrets-manager";
 import { DynamoDBClient } from "@aws-sdk/client-dynamodb";
 import { DynamoDBDocumentClient, GetCommand, PutCommand, QueryCommand } from "@aws-sdk/lib-dynamodb";
+
+// --- Zero-Dependency TOTP (RFC 6238) using Node.js built-in crypto ---
+const BASE32_ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
+
+function generateTotpSecret(bytes = 20) {
+  const buf = crypto.randomBytes(bytes);
+  let bits = 0, value = 0, output = "";
+  for (let i = 0; i < buf.length; i++) {
+    value = (value << 8) | buf[i];
+    bits += 8;
+    while (bits >= 5) {
+      output += BASE32_ALPHABET[(value >>> (bits - 5)) & 31];
+      bits -= 5;
+    }
+  }
+  if (bits > 0) output += BASE32_ALPHABET[(value << (5 - bits)) & 31];
+  return output;
+}
+
+function base32ToBuffer(base32) {
+  const cleaned = base32.toUpperCase().replace(/=+$/, "").replace(/[^A-Z2-7]/g, "");
+  let bits = 0, value = 0;
+  const out = [];
+  for (let i = 0; i < cleaned.length; i++) {
+    const idx = BASE32_ALPHABET.indexOf(cleaned[i]);
+    if (idx === -1) continue;
+    value = (value << 5) | idx;
+    bits += 5;
+    if (bits >= 8) {
+      out.push((value >>> (bits - 8)) & 255);
+      bits -= 8;
+    }
+  }
+  return Buffer.from(out);
+}
+
+function generateTotpCode(secret, timeStep = Math.floor(Date.now() / 30000)) {
+  const key = base32ToBuffer(secret);
+  const msg = Buffer.alloc(8);
+  msg.writeUInt32BE(Math.floor(timeStep / 0x100000000), 0);
+  msg.writeUInt32BE(timeStep & 0xffffffff, 4);
+  const hmac = crypto.createHmac("sha1", key).update(msg).digest();
+  const offset = hmac[hmac.length - 1] & 0x0f;
+  const code = ((hmac[offset] & 0x7f) << 24) |
+               ((hmac[offset + 1] & 0xff) << 16) |
+               ((hmac[offset + 2] & 0xff) << 8) |
+               (hmac[offset + 3] & 0xff);
+  return String(code % 1000000).padStart(6, "0");
+}
+
+function verifyTotpCode(secret, token) {
+  const cleaned = String(token || "").trim();
+  if (!/^\d{6}$/.test(cleaned)) return false;
+  const nowStep = Math.floor(Date.now() / 30000);
+  // Allow +/- 1 time window (30s drift)
+  for (let delta = -1; delta <= 1; delta++) {
+    if (generateTotpCode(secret, nowStep + delta) === cleaned) return true;
+  }
+  return false;
+}
+
+const authenticator = {
+  generateSecret: () => generateTotpSecret(20),
+  keyuri: (email, issuer, secret) =>
+    `otpauth://totp/${encodeURIComponent(issuer)}:${encodeURIComponent(email)}?secret=${secret}&issuer=${encodeURIComponent(issuer)}&algorithm=SHA1&digits=6&period=30`,
+  verify: ({ token, secret }) => verifyTotpCode(secret, token)
+};
 
 const app = express();
 app.use(cors());
