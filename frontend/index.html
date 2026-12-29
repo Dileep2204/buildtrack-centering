@@ -545,6 +545,16 @@
             currentUser = null;
             localStorage.removeItem('bt_token');
             localStorage.removeItem('bt_user');
+            // Clear previous contractor's data from memory immediately
+            state.workers = [];
+            state.attendance = {};
+            state.dayLocks = {};
+            state.settings = {
+                businessName: "Centering Contracting Works",
+                whatsappNumber: "",
+                defaultRate: 600
+            };
+            renderAll();
             document.getElementById('authScreen').classList.remove('hidden');
             showToast('Logged out');
         };
@@ -554,10 +564,16 @@
             if (currentUser && authToken) {
                 try {
                     const data = await apiRequest(`/state?weekId=${getWeekId()}`);
-                    state.workers = (data.workers && data.workers.length) ? data.workers : [...defaultWorkers];
+                    // Start completely empty for new accounts (no default workers injected)
+                    state.workers = Array.isArray(data.workers) ? data.workers : [];
                     state.attendance = data.attendance || {};
                     state.dayLocks = data.dayLocks || {};
-                    state.settings = { ...state.settings, ...(data.settings || {}) };
+                    state.settings = {
+                        businessName: "Centering Contracting Works",
+                        whatsappNumber: "",
+                        defaultRate: 600,
+                        ...(data.settings || {})
+                    };
                     if (currentUser.name && !state.settings.contractorName) {
                         state.settings.contractorName = currentUser.name;
                     }
@@ -766,6 +782,18 @@
                 tbody.appendChild(tr);
             });
 
+            if (state.workers.length === 0) {
+                tbody.innerHTML = `
+                    <tr>
+                        <td colspan="12" class="py-12 text-center text-slate-400">
+                            <i class="fa-solid fa-users-slash text-3xl mb-2 block text-slate-300"></i>
+                            <p class="font-semibold text-slate-600">No workers added yet</p>
+                            <p class="text-xs mt-1">Click <strong>+ Add Worker</strong> above to start tracking your crew's attendance.</p>
+                        </td>
+                    </tr>
+                `;
+            }
+
             // Update KPI cards
             document.getElementById('statWorkers').textContent = state.workers.length;
             document.getElementById('statTotalDays').textContent = totalDaysAll.toFixed(2).replace(/\.00$/, '');
@@ -902,6 +930,38 @@
             toast.classList.remove('translate-y-20', 'opacity-0');
             setTimeout(() => toast.classList.add('translate-y-20', 'opacity-0'), 2500);
         }
+
+        // --- Keyboard "Enter" Navigation for Login & Add Worker ---
+        function attachEnterNavigation(inputIds, onFinalEnter) {
+            inputIds.forEach((id, idx) => {
+                const el = document.getElementById(id);
+                if (!el) return;
+                el.addEventListener('keydown', (e) => {
+                    if (e.key !== 'Enter') return;
+                    e.preventDefault();
+                    // Find the next visible field
+                    for (let i = idx + 1; i < inputIds.length; i++) {
+                        const nextEl = document.getElementById(inputIds[i]);
+                        if (nextEl && nextEl.offsetParent !== null) {
+                            nextEl.focus();
+                            return;
+                        }
+                    }
+                    // Last field -> submit
+                    onFinalEnter();
+                });
+            });
+        }
+
+        // Auth Screen: Full Name -> Email -> Password -> Submit
+        attachEnterNavigation(['authName', 'authEmail', 'authPassword'], () => {
+            window.handleAuthSubmit();
+        });
+
+        // Add Worker Modal: Name -> Role -> Phone -> Rate -> Add Worker
+        attachEnterNavigation(['newWorkerName', 'newWorkerRole', 'newWorkerPhone', 'newWorkerRate'], () => {
+            window.addWorker();
+        });
     </script>
 </body>
 </html>
