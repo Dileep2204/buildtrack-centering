@@ -303,7 +303,7 @@
             <div class="table-container overflow-x-auto">
                 <table class="w-full text-sm text-left border-collapse min-w-[850px]">
                     <thead class="bg-slate-50 text-slate-600 text-xs uppercase tracking-wider border-y border-slate-200">
-                        <tr>
+                        <tr id="attendanceHeaderRow">
                             <th class="py-3.5 px-4 sticky left-0 bg-slate-50 z-20 shadow-[2px_0_5px_-2px_rgba(0,0,0,0.05)]">Worker Details</th>
                             <th class="py-3.5 px-2 text-center">Mon</th>
                             <th class="py-3.5 px-2 text-center">Tue</th>
@@ -748,6 +748,9 @@
             if (!state.attendance[wid]) {
                 state.attendance[wid] = {};
             }
+            if (!state.dayLocks) {
+                state.dayLocks = {};
+            }
             state.workers.forEach(w => {
                 if (!state.attendance[wid][w.id]) {
                     state.attendance[wid][w.id] = ['', '', '', '', '', '', ''];
@@ -755,17 +758,37 @@
             });
         }
 
-        // Parse manual cell value safely (supports old 'P'/'H'/'A' or numbers)
-        function parseUnitValue(val) {
-            if (val === 'P') return MULTIPLIER;
-            if (val === 'H') return MULTIPLIER / 2;
-            if (val === 'A' || val === '' || val === null || val === undefined) return 0;
-            const num = parseFloat(val);
-            return isNaN(num) || num < 0 ? 0 : num;
+        function getDayDateKey(dayIndex) {
+            const mon = getMonday(state.weekOffset);
+            const d = new Date(mon);
+            d.setDate(d.getDate() + dayIndex);
+            return d.toISOString().split('T')[0];
         }
 
-        // --- Manual Attendance Actions ---
+        function isDayLocked(dayIndex) {
+            if (!state.dayLocks) return false;
+            return !!state.dayLocks[getDayDateKey(dayIndex)];
+        }
+
+        window.toggleDayLock = function(dayIndex) {
+            ensureWeekData();
+            const key = getDayDateKey(dayIndex);
+            state.dayLocks[key] = !state.dayLocks[key];
+            saveData();
+            renderAll();
+            showToast(state.dayLocks[key] ? `${DAYS[dayIndex]} frozen (locked)` : `${DAYS[dayIndex]} unlocked for editing`);
+        };
+
+        window.markAllPresentToday = function() {
+            if (state.workers.length === 0) {
+                showToast('Please add your employees and mark present');
+                return;
         window.updateManualAttendance = function(workerId, dayIndex, value) {
+            if (isDayLocked(dayIndex)) {
+                showToast(`${DAYS[dayIndex]} is frozen. Unlock it first to edit.`);
+                renderAll();
+                return;
+            }
             const wid = getWeekId();
             ensureWeekData();
             state.attendance[wid][workerId][dayIndex] = value.trim();
@@ -773,42 +796,34 @@
             renderAll();
         };
 
-        window.markAllPresentToday = function() {
-            if (state.workers.length === 0) {
-                showToast('Please add your employees and mark present');
-                return;
-            }
-            const wid = getWeekId();
-            ensureWeekData();
-            const today = new Date().getDay();
-            const dayIdx = today === 0 ? 6 : today - 1;
-            state.workers.forEach(w => {
-                state.attendance[wid][w.id][dayIdx] = String(MULTIPLIER);
-            });
-            saveData();
-            renderAll();
-            showToast(`Marked all 1.5 for ${DAYS[dayIdx]}`);
-        };
-
         window.resetWeek = function() {
             const wid = getWeekId();
-            state.attendance[wid] = {};
-            ensureWeekData();
-            saveData();
-            renderAll();
-            showToast('Week attendance reset');
-        };
+            const headerRow = document.getElementById('attendanceHeaderRow');
+            if (headerRow) {
+                const dayHeaders = DAYS.map((dayName, idx) => {
+                    const locked = isDayLocked(idx);
+                    return `
+                        <th class="py-2.5 px-2 text-center">
+                            <div class="flex flex-col items-center gap-1">
+                                <span>${dayName}</span>
+                                <button onclick="toggleDayLock(${idx})" title="${locked ? 'Unlock day' : 'Freeze day'}"
+                                    class="no-print text-[10px] px-1.5 py-0.5 rounded font-semibold transition ${locked ? 'bg-rose-100 text-rose-700 hover:bg-rose-200' : 'bg-slate-200 text-slate-600 hover:bg-amber-200'}">
+                                    <i class="fa-solid ${locked ? 'fa-lock' : 'fa-lock-open'}"></i> ${locked ? 'Frozen' : 'Freeze'}
+                                </button>
+                            </div>
+                        </th>
+                    `;
+                }).join('');
+                headerRow.innerHTML = `
+                    <th class="py-3.5 px-4 sticky left-0 bg-slate-50 z-20 shadow-[2px_0_5px_-2px_rgba(0,0,0,0.05)]">Worker Details</th>
+                    ${dayHeaders}
+                    <th class="py-3.5 px-3 text-center bg-amber-50/60">Days Eq.</th>
+                    <th class="py-3.5 px-3 text-center bg-amber-100/60 text-amber-800">Units</th>
+                    <th class="py-3.5 px-3 text-right">Weekly Pay</th>
+                    <th class="py-3.5 px-3 text-center no-print">Actions</th>
+                `;
+            }
 
-        // --- Rendering ---
-        function renderAll() {
-            ensureWeekData();
-            const weekStr = getWeekDisplay();
-            document.getElementById('weekDisplay').textContent = weekStr;
-            document.getElementById('printWeekDisplay').textContent = `Week: ${weekStr}`;
-            document.getElementById('printBusinessName').textContent = state.settings.businessName;
-            document.getElementById('printDate').textContent = new Date().toLocaleDateString('en-IN');
-
-            const wid = getWeekId();
             const tbody = document.getElementById('attendanceBody');
             tbody.innerHTML = '';
 
@@ -828,13 +843,16 @@
                         workerDays += (num / MULTIPLIER);
                     }
                     const displayVal = rawVal === 'P' ? '1.5' : (rawVal === 'H' ? '0.75' : (rawVal === 'A' ? '' : rawVal));
-                    const colorClass = num >= 1.5 ? 'bg-emerald-50 border-emerald-400 text-emerald-800 font-bold' :
-                                      (num > 0 ? 'bg-amber-50 border-amber-400 text-amber-900 font-bold' : 'bg-white border-slate-300 text-slate-600');
+                    const locked = isDayLocked(idx);
+                    const colorClass = locked ? 'bg-slate-100 border-slate-300 text-slate-400 cursor-not-allowed' :
+                                      (num >= 1.5 ? 'bg-emerald-50 border-emerald-400 text-emerald-800 font-bold' :
+                                      (num > 0 ? 'bg-amber-50 border-amber-400 text-amber-900 font-bold' : 'bg-white border-slate-300 text-slate-600'));
 
                     return `
                         <td class="py-2 px-1.5 text-center">
                             <input type="number" step="0.25" min="0" max="5" placeholder="0"
                                 value="${displayVal}"
+                                ${locked ? 'disabled title="Day is frozen"' : ''}
                                 onchange="updateManualAttendance(${worker.id}, ${idx}, this.value)"
                                 class="day-input w-14 h-9 text-center rounded-lg border text-xs outline-none focus:ring-2 focus:ring-amber-500 transition ${colorClass}">
                         </td>
