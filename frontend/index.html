@@ -447,8 +447,11 @@
     <script type="module">
         // --- AWS EC2 Backend API Configuration (via Nginx /api proxy) ---
         const API_BASE = '/api';
-        let authToken = localStorage.getItem('bt_token') || null;
-        let currentUser = JSON.parse(localStorage.getItem('bt_user') || 'null');
+        // Always log out on page refresh by clearing any stored session
+        localStorage.removeItem('bt_token');
+        localStorage.removeItem('bt_user');
+        let authToken = null;
+        let currentUser = null;
 
         // Helper for authenticated API calls
         async function apiRequest(path, options = {}) {
