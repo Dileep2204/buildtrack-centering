@@ -82,18 +82,6 @@
         .login-card-animate {
             animation: fadeUpIn 0.7s cubic-bezier(0.16, 1, 0.3, 1) forwards;
         }
-        /* Frozen cell visual indicator */
-        .frozen-cell {
-            cursor: pointer !important;
-            opacity: 0.85;
-            background-image: repeating-linear-gradient(
-                -45deg,
-                transparent,
-                transparent 6px,
-                rgba(148, 163, 184, 0.08) 6px,
-                rgba(148, 163, 184, 0.08) 12px
-            );
-        }
     </style>
 </head>
 <body class="text-slate-800 antialiased min-h-screen flex flex-col">
@@ -126,10 +114,6 @@
             </div>
 
             <div class="space-y-4">
-                <div id="authNameWrapper" class="hidden">
-                    <label class="block text-xs font-semibold text-slate-600 mb-1">Full Name / Contractor Name</label>
-                    <input type="text" id="authName" class="w-full border border-slate-300 rounded-lg px-3 py-2.5 text-sm focus:ring-2 focus:ring-amber-500 outline-none" placeholder="e.g. Rajesh Reddy">
-                </div>
                 <div>
                     <label class="block text-xs font-semibold text-slate-600 mb-1">Email Address</label>
                     <input type="email" id="authEmail" class="w-full border border-slate-300 rounded-lg px-3 py-2.5 text-sm focus:ring-2 focus:ring-amber-500 outline-none" placeholder="contractor@example.com">
@@ -212,10 +196,10 @@
             <div class="relative z-10 flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
                 <div>
                     <span class="inline-block bg-amber-500/20 text-amber-300 border border-amber-400/30 text-xs font-bold px-2.5 py-1 rounded-full mb-2">
-                        1.5 Units / Full Day Formula • Auto-Freeze Past Days
+                        1.5 Units / Full Day Formula
                     </span>
-                    <h2 id="greetingBanner" class="text-xl sm:text-2xl font-extrabold">Weekly Attendance Sheet</h2>
-                    <p class="text-slate-300 text-xs sm:text-sm mt-1">Completed days are automatically frozen to prevent accidental changes. Click any locked day to unlock and edit.</p>
+                    <h2 class="text-xl sm:text-2xl font-extrabold">Weekly Attendance Sheet</h2>
+                    <p class="text-slate-300 text-xs sm:text-sm mt-1">Enter daily attendance manually for each worker. Totals & payouts calculate instantly.</p>
                 </div>
                 <div class="flex items-center bg-slate-950/60 border border-slate-700 rounded-xl p-1.5 gap-2">
                     <button onclick="changeWeek(-1)" class="p-2 hover:bg-slate-800 rounded-lg text-amber-400 transition" title="Previous Week">
@@ -274,7 +258,7 @@
 
         <!-- Controls & Legend Bar -->
         <div class="bg-white rounded-t-2xl border border-slate-200 border-b-0 p-4 flex flex-col lg:flex-row justify-between items-start lg:items-center gap-4 no-print">
-            <div class="flex flex-wrap items-center gap-2.5">
+            <div class="flex flex-wrap items-center gap-3">
                 <span class="text-sm font-semibold text-slate-700 mr-1">Manual Entry:</span>
                 <span class="inline-flex items-center gap-1.5 text-xs font-medium bg-emerald-100 text-emerald-800 px-2.5 py-1 rounded-full">
                     Type <strong>1.5</strong> (Full Day)
@@ -283,7 +267,7 @@
                     Type <strong>0.75</strong> (Half Day)
                 </span>
                 <span class="inline-flex items-center gap-1.5 text-xs font-medium bg-slate-100 text-slate-700 px-2.5 py-1 rounded-full">
-                    <i class="fa-solid fa-lock text-slate-500"></i> Frozen Day (Click to Edit)
+                    Type <strong>0</strong> or blank (Absent)
                 </span>
             </div>
 
@@ -304,8 +288,21 @@
         <div class="bg-white rounded-b-2xl border border-slate-200 shadow-sm overflow-hidden">
             <div class="table-container overflow-x-auto">
                 <table class="w-full text-sm text-left border-collapse min-w-[850px]">
-                    <thead id="attendanceHead" class="bg-slate-50 text-slate-600 text-xs uppercase tracking-wider border-y border-slate-200">
-                        <!-- Rendered dynamically by JS to show Lock/Unlock buttons per day -->
+                    <thead class="bg-slate-50 text-slate-600 text-xs uppercase tracking-wider border-y border-slate-200">
+                        <tr>
+                            <th class="py-3.5 px-4 sticky left-0 bg-slate-50 z-20 shadow-[2px_0_5px_-2px_rgba(0,0,0,0.05)]">Worker Details</th>
+                            <th class="py-3.5 px-2 text-center">Mon</th>
+                            <th class="py-3.5 px-2 text-center">Tue</th>
+                            <th class="py-3.5 px-2 text-center">Wed</th>
+                            <th class="py-3.5 px-2 text-center">Thu</th>
+                            <th class="py-3.5 px-2 text-center">Fri</th>
+                            <th class="py-3.5 px-2 text-center">Sat</th>
+                            <th class="py-3.5 px-2 text-center">Sun</th>
+                            <th class="py-3.5 px-3 text-center bg-amber-50/60">Days Eq.</th>
+                            <th class="py-3.5 px-3 text-center bg-amber-100/60 text-amber-800">Units</th>
+                            <th class="py-3.5 px-3 text-right">Weekly Pay</th>
+                            <th class="py-3.5 px-3 text-center no-print">Actions</th>
+                        </tr>
                     </thead>
                     <tbody id="attendanceBody" class="divide-y divide-slate-100">
                         <!-- Rendered by JS -->
@@ -351,27 +348,6 @@
             </div>
         </div>
     </footer>
-
-    <!-- Unlock Confirmation Modal (Custom replacement for confirm()) -->
-    <div id="unlockModal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 hidden items-center justify-center p-4">
-        <div class="bg-white rounded-2xl shadow-2xl max-w-sm w-full p-6 text-center">
-            <div class="w-12 h-12 rounded-full bg-amber-100 text-amber-600 flex items-center justify-center mx-auto mb-4">
-                <i class="fa-solid fa-lock text-xl"></i>
-            </div>
-            <h3 class="text-lg font-bold text-slate-900 mb-2">Attendance Frozen</h3>
-            <p id="unlockModalMsg" class="text-sm text-slate-600 mb-6">
-                This day is completed and locked to prevent accidental edits. Do you want to unlock it to make changes?
-            </p>
-            <div class="flex justify-center gap-3">
-                <button onclick="closeUnlockModal()" class="px-4 py-2 rounded-xl text-sm font-semibold text-slate-600 bg-slate-100 hover:bg-slate-200 transition">
-                    Keep Frozen
-                </button>
-                <button id="confirmUnlockBtn" onclick="confirmUnlockDay()" class="px-4 py-2 rounded-xl text-sm font-bold bg-amber-500 hover:bg-amber-400 text-slate-900 transition">
-                    <i class="fa-solid fa-lock-open mr-1"></i> Unlock & Edit
-                </button>
-            </div>
-        </div>
-    </div>
 
     <!-- Settings Modal -->
     <div id="settingsModal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-40 hidden items-center justify-center p-4">
@@ -445,27 +421,26 @@
     </div>
 
     <script type="module">
-        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
-        import { getAuth, signInAnonymously, signInWithCustomToken, signInWithEmailAndPassword, createUserWithEmailAndPassword, updateProfile, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
-        import { getFirestore, doc, setDoc, getDoc } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+        // --- AWS EC2 Backend API Configuration (via Nginx /api proxy) ---
+        const API_BASE = '/api';
+        let authToken = localStorage.getItem('bt_token') || null;
+        let currentUser = JSON.parse(localStorage.getItem('bt_user') || 'null');
 
-        // Firebase Setup (Uses environment config when available)
-        const appId = typeof __app_id !== 'undefined' ? __app_id : 'centering-contractor-app';
-        const firebaseConfig = typeof __firebase_config !== 'undefined' ? JSON.parse(__firebase_config) : null;
-        let app, db, auth, currentUser = null;
-
-        if (firebaseConfig) {
-            app = initializeApp(firebaseConfig);
-            db = getFirestore(app);
-            auth = getAuth(app);
+        // Helper for authenticated API calls
+        async function apiRequest(path, options = {}) {
+            const headers = { 'Content-Type': 'application/json', ...(options.headers || {}) };
+            if (authToken) headers['Authorization'] = `Bearer ${authToken}`;
+            if (currentUser && currentUser.id) headers['x-contractor-id'] = currentUser.id;
+            const res = await fetch(`${API_BASE}${path}`, { ...options, headers });
+            const data = await res.json().catch(() => ({}));
+            if (!res.ok) throw new Error(data.error || 'Request failed');
+            return data;
         }
 
         // --- Constants & State ---
         const MULTIPLIER = 1.5; // Default Full Day Unit
         const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
         let authMode = 'login';
-        let pendingUnlockDateKey = null;
-        let pendingUnlockDayLabel = '';
         
         // Default 15 workers tailored for a centering contractor
         const defaultWorkers = [
@@ -489,62 +464,28 @@
         let state = {
             workers: [],
             attendance: {}, // Keyed by weekId -> workerId -> array of 7 numeric values (e.g., 1.5, 0.75, 0, '')
-            dayLocks: {},   // Keyed by 'YYYY-MM-DD' -> boolean (true = frozen/locked, false = unlocked for editing)
             settings: {
                 businessName: "Centering Contracting Works",
                 whatsappNumber: "",
-                defaultRate: 600,
-                contractorName: ""
+                defaultRate: 600
             },
             weekOffset: 0
         };
-
-        // --- Greeting Helper ---
-        function getTimeGreeting(name) {
-            const hour = new Date().getHours();
-            let period = 'Good Morning';
-            if (hour >= 12 && hour < 17) {
-                period = 'Good Afternoon';
-            } else if (hour >= 17 && hour < 21) {
-                period = 'Good Evening';
-            } else if (hour >= 21 || hour < 5) {
-                period = 'Good Night';
-            }
-            const displayName = (name || '').trim();
-            return displayName ? `${period}, ${displayName}!` : `${period}!`;
-        }
-
-        function updateGreetingUI() {
-            const fallbackFromEmail = currentUser && currentUser.email ? currentUser.email.split('@')[0] : '';
-            const contractorName = state.settings.contractorName || (currentUser && currentUser.displayName) || fallbackFromEmail || 'Contractor';
-            const greetingText = getTimeGreeting(contractorName);
-            const bannerEl = document.getElementById('greetingBanner');
-            if (bannerEl) {
-                bannerEl.textContent = greetingText;
-            }
-            const badgeEl = document.getElementById('loggedUserBadge');
-            if (badgeEl) {
-                badgeEl.textContent = `${greetingText} • Weekly Attendance & Payroll`;
-            }
-        }
 
         // --- Auth UI Handlers ---
         window.switchAuthTab = function(mode) {
             authMode = mode;
             const tabLogin = document.getElementById('tabLogin');
             const tabSignup = document.getElementById('tabSignup');
-            const nameWrapper = document.getElementById('authNameWrapper');
             const btn = document.getElementById('authSubmitBtn');
             document.getElementById('authError').classList.add('hidden');
             if (mode === 'login') {
                 tabLogin.className = 'flex-1 pb-2.5 text-sm font-bold text-amber-600 border-b-2 border-amber-500';
                 tabSignup.className = 'flex-1 pb-2.5 text-sm font-semibold text-slate-400';
-                if (nameWrapper) nameWrapper.classList.add('hidden');
                 btn.textContent = 'Login to Dashboard';
             } else {
                 tabSignup.className = 'flex-1 pb-2.5 text-sm font-bold text-amber-600 border-b-2 border-amber-500';
                 tabLogin.className = 'flex-1 pb-2.5 text-sm font-semibold text-slate-400';
-                if (nameWrapper) nameWrapper.classList.remove('hidden');
                 btn.textContent = 'Create Contractor Account';
             }
         };
@@ -566,21 +507,18 @@
                 errEl.classList.remove('hidden');
                 return;
             }
-            if (!auth) {
-                errEl.textContent = 'Cloud database not configured yet. Use Quick Access.';
-                errEl.classList.remove('hidden');
-                return;
-            }
             try {
-                if (authMode === 'login') {
-                    await signInWithEmailAndPassword(auth, email, pass);
-                } else {
-                    const cred = await createUserWithEmailAndPassword(auth, email, pass);
-                    await updateProfile(cred.user, { displayName: name });
-                    state.settings.contractorName = name;
-                    await saveData();
-                    updateGreetingUI();
-                }
+                const endpoint = authMode === 'login' ? '/auth/login' : '/auth/signup';
+                const payload = authMode === 'login' ? { email, password: pass } : { name, email, password: pass };
+                const data = await apiRequest(endpoint, { method: 'POST', body: JSON.stringify(payload) });
+                authToken = data.token;
+                currentUser = data.user;
+                localStorage.setItem('bt_token', authToken);
+                localStorage.setItem('bt_user', JSON.stringify(currentUser));
+                document.getElementById('authScreen').classList.add('hidden');
+                await loadContractorData();
+                updateGreetingUI();
+                showToast(authMode === 'login' ? 'Welcome back!' : 'Account created!');
             } catch (err) {
                 errEl.textContent = err.message;
                 errEl.classList.remove('hidden');
@@ -588,48 +526,36 @@
         };
 
         window.handleQuickDemoLogin = async function() {
-            if (auth) {
-                try {
-                    if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
-                        await signInWithCustomToken(auth, __initial_auth_token);
-                    } else {
-                        await signInAnonymously(auth);
-                    }
-                } catch (e) {
-                    showToast('Signed in offline');
-                    document.getElementById('authScreen').classList.add('hidden');
-                    loadFromStorageOrDefaults();
-                }
-            } else {
-                document.getElementById('authScreen').classList.add('hidden');
-                loadFromStorageOrDefaults();
-            }
+            document.getElementById('authScreen').classList.add('hidden');
+            loadFromStorageOrDefaults();
+            showToast('Opened in offline demo mode');
         };
 
         window.handleLogout = async function() {
-            if (auth) await signOut(auth);
+            authToken = null;
             currentUser = null;
+            localStorage.removeItem('bt_token');
+            localStorage.removeItem('bt_user');
             document.getElementById('authScreen').classList.remove('hidden');
             showToast('Logged out');
         };
 
-        // --- Cloud Database Load & Save (Firestore) ---
+        // --- Cloud Database Load & Save (AWS DynamoDB via EC2 API) ---
         async function loadContractorData() {
-            if (db && currentUser) {
+            if (currentUser && authToken) {
                 try {
-                    const docRef = doc(db, 'artifacts', appId, 'users', currentUser.uid, 'data', 'attendance_state');
-                    const snap = await getDoc(docRef);
-                    if (snap.exists()) {
-                        const data = snap.data();
-                        state.workers = data.workers || [...defaultWorkers];
-                        state.attendance = data.attendance ? JSON.parse(data.attendance) : {};
-                        state.dayLocks = data.dayLocks ? JSON.parse(data.dayLocks) : {};
-                        state.settings = { ...state.settings, ...(data.settings || {}) };
-                        renderAll();
-                        return;
+                    const data = await apiRequest(`/state?weekId=${getWeekId()}`);
+                    state.workers = (data.workers && data.workers.length) ? data.workers : [...defaultWorkers];
+                    state.attendance = data.attendance || {};
+                    state.dayLocks = data.dayLocks || {};
+                    state.settings = { ...state.settings, ...(data.settings || {}) };
+                    if (currentUser.name && !state.settings.contractorName) {
+                        state.settings.contractorName = currentUser.name;
                     }
+                    renderAll();
+                    return;
                 } catch (e) {
-                    console.error('Firestore load error:', e);
+                    console.error('AWS API load error:', e);
                 }
             }
             loadFromStorageOrDefaults();
@@ -638,42 +564,38 @@
         function loadFromStorageOrDefaults() {
             state.workers = [...defaultWorkers];
             state.attendance = {};
-            state.dayLocks = {};
             renderAll();
         }
 
         async function saveData() {
-            if (db && currentUser) {
+            if (currentUser && authToken) {
                 try {
-                    const docRef = doc(db, 'artifacts', appId, 'users', currentUser.uid, 'data', 'attendance_state');
-                    await setDoc(docRef, {
-                        workers: state.workers,
-                        attendance: JSON.stringify(state.attendance),
-                        dayLocks: JSON.stringify(state.dayLocks),
-                        settings: state.settings,
-                        updatedAt: new Date().toISOString()
+                    const wid = getWeekId();
+                    await apiRequest('/state', {
+                        method: 'PUT',
+                        body: JSON.stringify({
+                            workers: state.workers,
+                            attendance: state.attendance,
+                            dayLocks: state.dayLocks,
+                            settings: state.settings,
+                            weekId: wid,
+                            weekAttendance: state.attendance[wid] || {}
+                        })
                     });
                 } catch (e) {
-                    console.error('Firestore save error:', e);
+                    console.error('AWS API save error:', e);
                 }
             }
         }
 
         // --- Initialization ---
-        if (auth) {
-            onAuthStateChanged(auth, async (user) => {
-                if (user) {
-                    currentUser = user;
-                    document.getElementById('authScreen').classList.add('hidden');
-                    await loadContractorData();
-                    updateGreetingUI();
-                } else {
-                    document.getElementById('authScreen').classList.remove('hidden');
-                }
-            });
+        if (currentUser && authToken) {
+            document.getElementById('authScreen').classList.add('hidden');
+            const badge = currentUser.email ? `Contractor: ${currentUser.email}` : 'BuildTrack Centering';
+            document.getElementById('loggedUserBadge').textContent = badge;
+            loadContractorData();
         } else {
-            loadFromStorageOrDefaults();
-            updateGreetingUI();
+            document.getElementById('authScreen').classList.remove('hidden');
         }
 
         // --- Date / Week Helpers ---
@@ -686,41 +608,9 @@
             return mon;
         }
 
-        function getDateForDayIndex(dayIdx) {
-            const mon = getMonday(state.weekOffset);
-            const d = new Date(mon);
-            d.setDate(mon.getDate() + dayIdx);
-            return d;
-        }
-
-        function getDateKey(dateObj) {
-            const y = dateObj.getFullYear();
-            const m = String(dateObj.getMonth() + 1).padStart(2, '0');
-            const d = String(dateObj.getDate()).padStart(2, '0');
-            return `${y}-${m}-${d}`;
-        }
-
-        function getTodayDateKey() {
-            return getDateKey(new Date());
-        }
-
-        /**
-         * Determines whether a given day column is frozen (locked).
-         * - If explicitly set in state.dayLocks[dateKey], use that value.
-         * - Otherwise, automatically freeze any day strictly BEFORE today.
-         */
-        function isDayFrozen(dayIdx) {
-            const dateObj = getDateForDayIndex(dayIdx);
-            const key = getDateKey(dateObj);
-            if (typeof state.dayLocks[key] === 'boolean') {
-                return state.dayLocks[key];
-            }
-            // Auto-freeze completed (past) days
-            return key < getTodayDateKey();
-        }
-
         function getWeekId() {
-            return getDateKey(getMonday(state.weekOffset));
+            const mon = getMonday(state.weekOffset);
+            return mon.toISOString().split('T')[0];
         }
 
         function getWeekDisplay() {
@@ -734,49 +624,6 @@
         window.changeWeek = function(delta) {
             state.weekOffset += delta;
             renderAll();
-        };
-
-        // --- Freeze / Unlock Handlers ---
-        window.handleDayLockClick = function(dayIdx) {
-            const dateObj = getDateForDayIndex(dayIdx);
-            const key = getDateKey(dateObj);
-            const dayLabel = `${DAYS[dayIdx]} (${dateObj.toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })})`;
-            const currentlyFrozen = isDayFrozen(dayIdx);
-
-            if (currentlyFrozen) {
-                // Ask before unlocking to edit
-                pendingUnlockDateKey = key;
-                pendingUnlockDayLabel = dayLabel;
-                document.getElementById('unlockModalMsg').textContent =
-                    `${dayLabel} is completed and frozen. Do you want to unlock it to make edits?`;
-                const modal = document.getElementById('unlockModal');
-                modal.classList.remove('hidden');
-                modal.classList.add('flex');
-            } else {
-                // Manually freeze this day immediately
-                state.dayLocks[key] = true;
-                saveData();
-                renderAll();
-                showToast(`${dayLabel} attendance frozen!`);
-            }
-        };
-
-        window.confirmUnlockDay = function() {
-            if (pendingUnlockDateKey) {
-                state.dayLocks[pendingUnlockDateKey] = false;
-                saveData();
-                renderAll();
-                showToast(`${pendingUnlockDayLabel} unlocked for editing`);
-            }
-            closeUnlockModal();
-        };
-
-        window.closeUnlockModal = function() {
-            pendingUnlockDateKey = null;
-            pendingUnlockDayLabel = '';
-            const modal = document.getElementById('unlockModal');
-            modal.classList.add('hidden');
-            modal.classList.remove('flex');
         };
 
         function ensureWeekData() {
@@ -802,10 +649,6 @@
 
         // --- Manual Attendance Actions ---
         window.updateManualAttendance = function(workerId, dayIndex, value) {
-            if (isDayFrozen(dayIndex)) {
-                handleDayLockClick(dayIndex);
-                return;
-            }
             const wid = getWeekId();
             ensureWeekData();
             state.attendance[wid][workerId][dayIndex] = value.trim();
@@ -818,10 +661,6 @@
             ensureWeekData();
             const today = new Date().getDay();
             const dayIdx = today === 0 ? 6 : today - 1;
-            if (isDayFrozen(dayIdx)) {
-                handleDayLockClick(dayIdx);
-                return;
-            }
             state.workers.forEach(w => {
                 state.attendance[wid][w.id][dayIdx] = String(MULTIPLIER);
             });
@@ -842,51 +681,11 @@
         // --- Rendering ---
         function renderAll() {
             ensureWeekData();
-            updateGreetingUI();
             const weekStr = getWeekDisplay();
             document.getElementById('weekDisplay').textContent = weekStr;
             document.getElementById('printWeekDisplay').textContent = `Week: ${weekStr}`;
             document.getElementById('printBusinessName').textContent = state.settings.businessName;
             document.getElementById('printDate').textContent = new Date().toLocaleDateString('en-IN');
-
-            // Render Table Header with Lock / Freeze status per day
-            const thead = document.getElementById('attendanceHead');
-            const dayHeadersHtml = DAYS.map((dayName, idx) => {
-                const dateObj = getDateForDayIndex(idx);
-                const dateShort = dateObj.toLocaleDateString('en-IN', { day: 'numeric', month: 'short' });
-                const frozen = isDayFrozen(idx);
-                const isToday = getDateKey(dateObj) === getTodayDateKey();
-
-                return `
-                    <th class="py-2.5 px-2 text-center ${isToday ? 'bg-amber-50/70' : ''}">
-                        <div class="flex flex-col items-center gap-1">
-                            <span class="font-bold ${isToday ? 'text-amber-700' : 'text-slate-700'}">${dayName}</span>
-                            <span class="text-[10px] font-medium text-slate-400 normal-case">${dateShort}</span>
-                            <button onclick="handleDayLockClick(${idx})"
-                                title="${frozen ? 'Frozen — Click to unlock and edit' : 'Open — Click to freeze this day'}"
-                                class="no-print mt-0.5 inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold transition ${
-                                    frozen
-                                    ? 'bg-slate-200 text-slate-700 hover:bg-amber-200 hover:text-amber-900'
-                                    : 'bg-emerald-100 text-emerald-700 hover:bg-slate-200 hover:text-slate-700'
-                                }">
-                                <i class="fa-solid ${frozen ? 'fa-lock' : 'fa-lock-open'} text-[9px]"></i>
-                                <span>${frozen ? 'Frozen' : 'Open'}</span>
-                            </button>
-                        </div>
-                    </th>
-                `;
-            }).join('');
-
-            thead.innerHTML = `
-                <tr>
-                    <th class="py-3.5 px-4 sticky left-0 bg-slate-50 z-20 shadow-[2px_0_5px_-2px_rgba(0,0,0,0.05)]">Worker Details</th>
-                    ${dayHeadersHtml}
-                    <th class="py-3.5 px-3 text-center bg-amber-50/60">Days Eq.</th>
-                    <th class="py-3.5 px-3 text-center bg-amber-100/60 text-amber-800">Units</th>
-                    <th class="py-3.5 px-3 text-right">Weekly Pay</th>
-                    <th class="py-3.5 px-3 text-center no-print">Actions</th>
-                </tr>
-            `;
 
             const wid = getWeekId();
             const tbody = document.getElementById('attendanceBody');
@@ -908,20 +707,14 @@
                         workerDays += (num / MULTIPLIER);
                     }
                     const displayVal = rawVal === 'P' ? '1.5' : (rawVal === 'H' ? '0.75' : (rawVal === 'A' ? '' : rawVal));
-                    const frozen = isDayFrozen(idx);
-
-                    let colorClass = num >= 1.5 ? 'bg-emerald-50 border-emerald-400 text-emerald-800 font-bold' :
-                                    (num > 0 ? 'bg-amber-50 border-amber-400 text-amber-900 font-bold' : 'bg-white border-slate-300 text-slate-600');
-
-                    if (frozen) {
-                        colorClass += ' frozen-cell border-slate-300';
-                    }
+                    const colorClass = num >= 1.5 ? 'bg-emerald-50 border-emerald-400 text-emerald-800 font-bold' :
+                                      (num > 0 ? 'bg-amber-50 border-amber-400 text-amber-900 font-bold' : 'bg-white border-slate-300 text-slate-600');
 
                     return `
                         <td class="py-2 px-1.5 text-center">
                             <input type="number" step="0.25" min="0" max="5" placeholder="0"
                                 value="${displayVal}"
-                                ${frozen ? `readonly onclick="handleDayLockClick(${idx})" title="This day is frozen. Click to unlock and edit."` : `onchange="updateManualAttendance(${worker.id}, ${idx}, this.value)"`}
+                                onchange="updateManualAttendance(${worker.id}, ${idx}, this.value)"
                                 class="day-input w-14 h-9 text-center rounded-lg border text-xs outline-none focus:ring-2 focus:ring-amber-500 transition ${colorClass}">
                         </td>
                     `;
