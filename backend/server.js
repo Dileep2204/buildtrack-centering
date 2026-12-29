@@ -39,12 +39,13 @@ app.get("/api/health", (req, res) => res.json({ status: "secure-ok" }));
 // --- Contractor Signup ---
 app.post("/api/auth/signup", async (req, res) => {
   try {
-    const { name, email, password } = req.body;
+    const { name, businessName, email, password } = req.body;
     if (!name || !email || !password) {
       return res.status(400).json({ error: "Name, email, and password are required." });
     }
     const normalizedEmail = email.trim().toLowerCase();
     const contractorId = `USER#${normalizedEmail}`;
+    const companyName = (businessName || `${name.trim()} Centering Works`).trim();
 
     // Check if account already exists
     const existing = await ddb.send(new GetCommand({
@@ -64,13 +65,30 @@ app.post("/api/auth/signup", async (req, res) => {
         contractorId,
         recordKey: "AUTH",
         name: name.trim(),
+        businessName: companyName,
         email: normalizedEmail,
         passwordHash,
         createdAt: now
       }
     }));
 
-    const user = { id: contractorId, name: name.trim(), email: normalizedEmail };
+    // Save initial PROFILE settings with their centering contracting name
+    await ddb.send(new PutCommand({
+      TableName: TABLE_NAME,
+      Item: {
+        contractorId,
+        recordKey: "PROFILE",
+        data: {
+          businessName: companyName,
+          contractorName: name.trim(),
+          whatsappNumber: "",
+          defaultRate: 600
+        },
+        updatedAt: now
+      }
+    }));
+
+    const user = { id: contractorId, name: name.trim(), businessName: companyName, email: normalizedEmail };
     const token = jwt.sign(user, JWT_SECRET, { expiresIn: "30d" });
     res.status(201).json({ token, user });
   } catch (err) {
@@ -103,7 +121,12 @@ app.post("/api/auth/login", async (req, res) => {
       return res.status(401).json({ error: "Invalid email or password." });
     }
 
-    const user = { id: contractorId, name: account.name, email: account.email };
+    const user = {
+      id: contractorId,
+      name: account.name,
+      businessName: account.businessName || `${account.name} Centering Works`,
+      email: account.email
+    };
     const token = jwt.sign(user, JWT_SECRET, { expiresIn: "30d" });
     res.json({ token, user });
   } catch (err) {
