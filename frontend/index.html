@@ -783,6 +783,23 @@
             if (state.workers.length === 0) {
                 showToast('Please add your employees and mark present');
                 return;
+            }
+            const today = new Date();
+            const dayIdx = today.getDay() === 0 ? 6 : today.getDay() - 1;
+            if (isDayLocked(dayIdx)) {
+                showToast(`${DAYS[dayIdx]} is frozen. Unlock it first to edit.`);
+                return;
+            }
+            const wid = getWeekId();
+            ensureWeekData();
+            state.workers.forEach(w => {
+                state.attendance[wid][w.id][dayIdx] = '1.5';
+            });
+            saveData();
+            renderAll();
+            showToast(`Marked all workers 1.5 for ${DAYS[dayIdx]}`);
+        };
+
         window.updateManualAttendance = function(workerId, dayIndex, value) {
             if (isDayLocked(dayIndex)) {
                 showToast(`${DAYS[dayIndex]} is frozen. Unlock it first to edit.`);
@@ -798,6 +815,33 @@
 
         window.resetWeek = function() {
             const wid = getWeekId();
+            ensureWeekData();
+            state.workers.forEach(w => {
+                state.attendance[wid][w.id] = ['', '', '', '', '', '', ''];
+            });
+            saveData();
+            renderAll();
+            showToast('Week attendance reset');
+        };
+
+        function parseUnitValue(raw) {
+            if (raw === 'P') return 1.5;
+            if (raw === 'H') return 0.75;
+            if (raw === 'A' || raw === '' || raw === null || raw === undefined) return 0;
+            const n = parseFloat(raw);
+            return isNaN(n) || n < 0 ? 0 : n;
+        }
+
+        function renderAll() {
+            const wid = getWeekId();
+            ensureWeekData();
+
+            const weekStr = getWeekDisplay();
+            document.getElementById('weekDisplay').textContent = weekStr;
+            document.getElementById('printWeekDisplay').textContent = weekStr;
+            document.getElementById('printBusinessName').textContent = state.settings.businessName || 'BuildTrack Centering Works';
+            document.getElementById('printDate').textContent = new Date().toLocaleDateString('en-IN');
+
             const headerRow = document.getElementById('attendanceHeaderRow');
             if (headerRow) {
                 const dayHeaders = DAYS.map((dayName, idx) => {
